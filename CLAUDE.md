@@ -11,7 +11,7 @@
 `Documents/Foto/<uuid>/` contiene `originale.*`, `foto.json` (con la `Ricetta`) e `miniatura.jpg`. I look salvati stanno in `Documents/look.json`. Si leggono con `JSONTollerante`: i campi nuovi devono avere un valore di default nella struct; quelli esistenti non vanno rinominati.
 
 ## Build e prove
-- Push su `main` → workflow `Build IPA`: `.ipa` nel ramo `builds` (controlla `BUILD.txt`), schermate del simulatore nel ramo `prova-app`.
+- Push su `main` → workflow `Build IPA`: `.ipa` nel ramo `builds` (controlla `BUILD.txt`), workflow `Schermate`: immagini dal simulatore nel ramo `prova-app`.
 - Modifiche a `Core` → workflow `Prova motore`: fogli di look, effetti, cornici, inquadrature, errore dell'aggancio e pose nel ramo `prova-motore`.
 - Usa i runner `macos-26-intel`: gli altri restano spesso in coda.
 - Nel simulatore non c'è fotocamera: `FotocameraFinta` usa una foto. Fotocamera vera, RAW, zoom tra obiettivi e livella si provano solo su iPhone.

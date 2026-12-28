@@ -88,9 +88,11 @@ final class Elaboratore: @unchecked Sendable {
 
     var fotogramma: CVPixelBuffer? { blocco.withLock { ultimoFotogramma } }
 
-    func segui(_ b: CVPixelBuffer, _ r: CGRect) {
+    /// Falso se nella scena ci sono troppo pochi dettagli per seguirla.
+    func segui(_ b: CVPixelBuffer, _ r: CGRect) -> Bool {
         let a = Aggancio(fotogramma: b, riquadro: r)
         blocco.withLock { aggancio = a }
+        return a != nil
     }
     func lascia() { blocco.withLock { aggancio = nil } }
     func guida(_ p: Posa?, specchio: Bool, exif: CGImagePropertyOrientation) {

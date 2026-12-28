@@ -24,7 +24,7 @@ final class FotocameraFinta {
     @ObservationIgnored private var scena: CIImage?
     @ObservationIgnored private var orologio: Timer?
     @ObservationIgnored private var centro = CGPoint(x: 0.5, y: 0.5)
-    @ObservationIgnored private var fattore: CGFloat = 1
+    @ObservationIgnored private(set) var fattore: CGFloat = 1
     @ObservationIgnored private var voluto: CGFloat = 1
     @ObservationIgnored private let contesto = CIContext()
     @ObservationIgnored private let coda = DispatchQueue(label: "proai.finta")

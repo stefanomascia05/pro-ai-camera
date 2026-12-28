@@ -1,11 +1,10 @@
 name: Build IPA
 
 # Compila l'app senza firma e pubblica l'.ipa nel ramo "builds".
-# Con le prove attive apre anche l'app nel simulatore e mette le schermate nel ramo "prova-app".
 on:
   push:
     branches: [main]
-    paths: ["ProAICamera/**", "project.yml", "tools/schermate.sh", ".github/workflows/build.yml"]
+    paths: ["ProAICamera/**", "project.yml", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 concurrency:
@@ -60,36 +59,3 @@ jobs:
           git add -A && git commit -q -m "Build ${GITHUB_SHA::7}"
           git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" $R
 
-  schermate:
-    runs-on: macos-26-intel
-    timeout-minutes: 55
-    steps:
-      - uses: actions/checkout@v4
-      - name: Prepara
-        run: |
-          XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
-          if [ -n "$XCODE" ]; then sudo xcode-select -s "$XCODE"; fi
-          brew install xcodegen > /dev/null
-          xcodegen generate
-          mkdir -p "$RUNNER_TEMP/out"
-      - name: Compila per il simulatore
-        run: |
-          xcodebuild -project $PROGETTO.xcodeproj -scheme $PROGETTO -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build-sim ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build > sim.log 2>&1 && S=0 || S=$?
-          grep -E "error:|BUILD (SUCCEEDED|FAILED)" sim.log | sort -u > "$RUNNER_TEMP/out/errori-sim.txt" || true
-          cat "$RUNNER_TEMP/out/errori-sim.txt"
-          exit $S
-      - name: Schermate
-        run: bash tools/schermate.sh "$RUNNER_TEMP/out"
-      - name: Pubblica
-        if: always()
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          cd "$RUNNER_TEMP/out"
-          echo "commit=$GITHUB_SHA" > STATO.txt
-          git init -q -b prova-app
-          git config user.name github-actions
-          git config user.email github-actions@users.noreply.github.com
-          git add -A && git commit -q -m "Schermate ${GITHUB_SHA::7}"
-          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" prova-app

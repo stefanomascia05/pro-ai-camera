@@ -154,6 +154,14 @@ enum Sorgente {
 }
 
 enum LettoreDati {
+    /// Larghezza e altezza dell'immagine dritta.
+    static func dimensioni(_ d: Data) -> CGSize? {
+        guard let s = CGImageSourceCreateWithData(d as CFData, nil), let p = CGImageSourceCopyPropertiesAtIndex(s, 0, nil) as? [CFString: Any],
+              let w = (p[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue, let h = (p[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue else { return nil }
+        let o = (p[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
+        return o >= 5 ? CGSize(width: h, height: w) : CGSize(width: w, height: h)
+    }
+
     static func leggi(_ d: Data) -> DatiScatto {
         var r = DatiScatto()
         guard let s = CGImageSourceCreateWithData(d as CFData, nil), let p = CGImageSourceCopyPropertiesAtIndex(s, 0, nil) as? [CFString: Any] else { return r }

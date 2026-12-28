@@ -33,16 +33,21 @@ struct Radice: View {
             .fullScreenCover(isPresented: $libreria, onDismiss: { Task { await cam.accendi() } }) { Libreria() }
             .onChange(of: libreria) { _, aperta in if aperta { cam.spegni() } }
             .onAppear {
-                cam.suFoto = { f, taglio, davanti in ricevi(f, taglio) }
+                cam.suFoto = { f, formato in ricevi(f, formato) }
                 #if targetEnvironment(simulator)
                 prove()
                 #endif
             }
     }
 
-    private func ricevi(_ f: FotoScattata, _ taglio: CGRect) {
+    private func ricevi(_ f: FotoScattata, _ formato: Formato) {
         var r = Ricetta()
-        if taglio.width < 0.999 || taglio.height < 0.999 { r.geometria.ritaglio = taglio }
+        // Il ritaglio si calcola sulla foto vera: vale anche se il telefono era quasi piatto.
+        if let d = LettoreDati.dimensioni(f.grezza ?? f.elaborata ?? Data()), d.width > 0, d.height > 0 {
+            let largo = d.width > d.height
+            let taglio = Compositore.pieno(rapporto: largo ? 1 / formato.rapporto : formato.rapporto, immagine: d.width / d.height)
+            if taglio.width < 0.995 || taglio.height < 0.995 { r.geometria.ritaglio = taglio }
+        }
         r.effetti.seme = Int.random(in: 1...9999)
         Task {
             let nuova: Foto?

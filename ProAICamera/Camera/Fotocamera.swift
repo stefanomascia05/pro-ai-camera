@@ -81,11 +81,11 @@ final class Fotocamera {
     let livella = Livella()
     let motore = MotoreFotocamera()
     let elaboratore = Elaboratore()
-    @ObservationIgnored var suFoto: ((FotoScattata, CGRect, Bool) -> Void)?
+    @ObservationIgnored var suFoto: ((FotoScattata, Formato) -> Void)?
 
     @ObservationIgnored private var fotogrammaScansione: CVPixelBuffer?
     @ObservationIgnored private var giroScansione: Giro = .dritto
-    @ObservationIgnored private var ultimoZoom = Date.distantPast
+    @ObservationIgnored private var zoomFinoA = Date.distantPast
     @ObservationIgnored private var allineatoDa: Date?
     @ObservationIgnored private var autoFatto = false
     @ObservationIgnored private var compito: Task<Void, Never>?
@@ -196,6 +196,14 @@ final class Fotocamera {
         #endif
     }
 
+    private var zoomReale: CGFloat {
+        #if targetEnvironment(simulator)
+        finta.fattore
+        #else
+        motore.zoomAttuale
+        #endif
+    }
+
     func pulisciMessaggio(dopo secondi: Double = 2.4) {
         let m = messaggio
         Task {
@@ -249,8 +257,13 @@ final class Fotocamera {
         scelta = i
         autoFatto = false
         let r = i.manuale ? i.riquadro : giroScansione.versoAnteprima(i.riquadro)
+        guard elaboratore.segui(b, r) else {
+            togliRiquadro()
+            messaggio = "Qui c'è poco dettaglio per seguirti. Prova con più luce o un'altra scena."
+            pulisciMessaggio(dopo: 3.5)
+            return
+        }
         bersaglio = r
-        elaboratore.segui(b, r)
         valuta(r)
     }
 
@@ -321,26 +334,28 @@ final class Fotocamera {
         let d = hypot(v.dx, v.dy)
         let eraCentrato = centrato, eraAllineato = allineato
         centrato = d < (eraCentrato ? 0.065 : 0.045)
-        let zoomMax = lettura.zoom >= stato.zoomMax * 0.98, zoomMin = lettura.zoom <= stato.zoomMin * 1.02
+        let ora = zoomReale
+        let zoomMax = ora >= stato.zoomMax * 0.98, zoomMin = ora <= stato.zoomMin * 1.02
         allineato = centrato && ((0.93...1.07).contains(s) || (s < 0.93 && zoomMax))
 
+        let zoomAuto = (UserDefaults.standard.object(forKey: "zoomAutomatico") as? Bool ?? true) && !(pro && !frontale)
+        let puoZoomare = zoomAuto && ((s < 0.95 && !zoomMax) || (s > 1.06 && !zoomMin))
+
         if allineato { suggerimento = "Scatta" } else if centrato {
-            suggerimento = s < 0.93 ? "Avvicinati" : "Allontanati"
+            suggerimento = puoZoomare ? "Fermo così" : (s < 0.93 ? "Avvicinati" : "Allontanati")
         } else {
             let u = livella.giro.versoDritto(v)
             suggerimento = abs(u.dx) >= abs(u.dy) ? (u.dx > 0 ? "Più a destra" : "Più a sinistra") : (u.dy > 0 ? "Più in basso" : "Più in alto")
         }
 
         // Quando il centro è quasi giusto lo zoom si adatta da solo.
-        let zoomAuto = UserDefaults.standard.object(forKey: "zoomAutomatico") as? Bool ?? true
-        if zoomAuto && !(pro && !frontale) && d < 0.17 && !(0.95...1.06).contains(s) && Date().timeIntervalSince(ultimoZoom) > 0.22 {
-            if (s < 0.95 && !zoomMax) || (s > 1.06 && !zoomMin) {
-                ultimoZoom = Date()
-                // Se il centro è ancora un po' fuori si ingrandisce meno, per non perdere il bersaglio.
-                let pieno = lettura.zoom / s
-                let quota = 1 - min(1, max(0, (d - 0.05) / 0.12)) * 0.6
-                zoom(lettura.zoom * pow(pieno / lettura.zoom, quota), dolce: true)
-            }
+        // Si calcola solo a zoom fermo: durante la corsa il fotogramma analizzato è già vecchio.
+        if puoZoomare && d < 0.17 && Date() > zoomFinoA {
+            // Se il centro è ancora un po' fuori si ingrandisce meno, per non perdere il bersaglio.
+            let quota = 1 - min(1, max(0, (d - 0.05) / 0.12)) * 0.6
+            let meta = min(stato.zoomMax, max(stato.zoomMin, ora * pow(1 / s, quota)))
+            zoomFinoA = Date().addingTimeInterval(Double(abs(log2(meta / ora))) / Double(MotoreFotocamera.velocitaZoom) + 0.3)
+            zoom(meta, dolce: true)
         }
 
         if allineato {
@@ -396,8 +411,7 @@ final class Fotocamera {
 
     private func scattaOra() {
         staScattando = true
-        let taglio = livella.giro.versoDritto(ritaglio)
-        let davanti = frontale
+        let formato = self.formato
         let finito: @Sendable (FotoScattata) -> Void = { f in
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -406,7 +420,7 @@ final class Fotocamera {
                     self.messaggio = "Scatto non riuscito. Riprova."
                     self.pulisciMessaggio()
                 } else {
-                    self.suFoto?(f, taglio, davanti)
+                    self.suFoto?(f, formato)
                 }
             }
         }

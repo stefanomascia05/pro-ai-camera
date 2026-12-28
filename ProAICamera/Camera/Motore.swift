@@ -56,6 +56,10 @@ final class MotoreFotocamera: NSObject, @unchecked Sendable, AVCaptureVideoDataO
     private let video = AVCaptureVideoDataOutput()
     private var ingresso: AVCaptureDeviceInput?
     private var dispositivo: AVCaptureDevice? { ingresso?.device }
+    private let bloccoZoom = NSLock()
+    private var perZoom: (AVCaptureDevice, CGFloat)?
+    /// Zoom effettivo in questo istante, leggibile da qualsiasi thread.
+    var zoomAttuale: CGFloat { bloccoZoom.withLock { perZoom.map { $0.0.videoZoomFactor * $0.1 } ?? 1 } }
     private var rotazione: AVCaptureDevice.RotationCoordinator?
     private var scatti: [Int64: DelegatoScatto] = [:]
     private var manuali = ImpostazioniManuali()
@@ -145,6 +149,10 @@ final class MotoreFotocamera: NSObject, @unchecked Sendable, AVCaptureVideoDataO
                     c.isVideoMirrored = frontale
                 }
             }
+            s.commitConfiguration()
+
+            // Dimensioni e ProRAW dipendono dal formato attivo, che è definitivo solo dopo la conferma qui sopra.
+            s.beginConfiguration()
             self.foto.isAppleProRAWEnabled = raw && self.foto.isAppleProRAWSupported
             if let max = d.activeFormat.supportedMaxPhotoDimensions.max(by: { $0.width < $1.width }),
                let min = d.activeFormat.supportedMaxPhotoDimensions.min(by: { $0.width < $1.width }) {
@@ -153,6 +161,7 @@ final class MotoreFotocamera: NSObject, @unchecked Sendable, AVCaptureVideoDataO
             s.commitConfiguration()
 
             self.moltiplicatore = d.displayVideoZoomFactorMultiplier
+            self.bloccoZoom.withLock { self.perZoom = (d, self.moltiplicatore) }
             if self.attiva && !s.isRunning { s.startRunning() }
 
             stato.pronta = true
@@ -222,11 +231,13 @@ final class MotoreFotocamera: NSObject, @unchecked Sendable, AVCaptureVideoDataO
         d.unlockForConfiguration()
     }
 
+    static let velocitaZoom: Float = 2.2        // raddoppi al secondo
+
     func zoom(_ mostrato: CGFloat, dolce: Bool) {
         coda.async {
             guard let d = self.dispositivo, (try? d.lockForConfiguration()) != nil else { return }
             let f = self.limita(mostrato, d)
-            if dolce { d.ramp(toVideoZoomFactor: f, withRate: 3.5) } else {
+            if dolce { d.ramp(toVideoZoomFactor: f, withRate: Self.velocitaZoom) } else {
                 if d.isRampingVideoZoom { d.cancelVideoZoomRamp() }
                 d.videoZoomFactor = f
             }
@@ -330,9 +341,10 @@ final class MotoreFotocamera: NSObject, @unchecked Sendable, AVCaptureVideoDataO
 
     private func formatoRAW() -> (tipo: FormatoRAW, valore: OSType?) {
         let f = foto.availableRawPhotoPixelFormatTypes
+        if foto.isAppleProRAWSupported && !foto.isAppleProRAWEnabled { return (.proraw, nil) }
         if foto.isAppleProRAWEnabled, let p = f.first(where: { AVCapturePhotoOutput.isAppleProRAWPixelFormat($0) }) { return (.proraw, p) }
         if let b = f.first(where: { AVCapturePhotoOutput.isBayerRAWPixelFormat($0) }) { return (.bayer, b) }
-        return (foto.isAppleProRAWSupported ? .proraw : .nessuno, nil)
+        return (.nessuno, nil)
     }
 
     func scatta(flash: AVCaptureDevice.FlashMode, specchia: Bool, inizio: @escaping @Sendable () -> Void, fine: @escaping @Sendable (FotoScattata) -> Void) {
