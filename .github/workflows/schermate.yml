@@ -22,8 +22,9 @@ jobs:
         include:
           - { parte: camera, test: "testFotocamera testAllineamento" }
           - { parte: editor, test: "testEditor" }
+          - { parte: libreria, test: "testLibreria" }
     runs-on: macos-26-intel
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Prepara
@@ -60,8 +61,16 @@ jobs:
           xcrun simctl privacy "$DEV" grant photos-add com.stefanomascia.proaicamera
           export TEST_RUNNER_USCITA="$RUNNER_TEMP/out" TEST_RUNNER_FOTO="$PWD/tools/foto" TEST_RUNNER_MISTE="$RUNNER_TEMP/miste"
           T=(); for t in ${{ matrix.test }}; do T+=("-only-testing:ProveUI/ProveUI/$t"); done
-          xcodebuild test-without-building -project ProAICamera.xcodeproj -scheme ProAICamera -destination "id=$DEV" -derivedDataPath build-sim \
-            -parallel-testing-enabled NO -testLanguage it -testRegion IT CODE_SIGNING_ALLOWED=NO "${T[@]}" > prova.log 2>&1 || true
+          # Su questi Mac il simulatore appena acceso è lento: lo scaldo aprendo l'app e, se la prova non parte nemmeno, riprovo.
+          xcrun simctl launch "$DEV" com.stefanomascia.proaicamera > /dev/null || true
+          sleep 60
+          xcrun simctl terminate "$DEV" com.stefanomascia.proaicamera || true
+          for giro in 1 2 3 4; do
+            xcodebuild test-without-building -project ProAICamera.xcodeproj -scheme ProAICamera -destination "id=$DEV" -derivedDataPath build-sim \
+              -parallel-testing-enabled NO -testLanguage it -testRegion IT CODE_SIGNING_ALLOWED=NO "${T[@]}" > prova.log 2>&1 || true
+            grep -qE "failed to initialize for UI testing|Timed out waiting for AX|Failed to launch the test runner" prova.log && ! grep -q "DIARIO" prova.log || break
+            echo "giro $giro: la prova non è partita" | tee -a "$RUNNER_TEMP/out/avvio.txt"
+          done
           grep -E "DIARIO|error:|Test Case|crashed|Fatal|TEST " prova.log | sed 's/.*DIARIO: //' > "$RUNNER_TEMP/out/diario.txt" || true
           tail -40 prova.log >> "$RUNNER_TEMP/out/diario.txt"
           cp ~/Library/Logs/DiagnosticReports/ProAICamera* "$RUNNER_TEMP/out/" 2>/dev/null || true

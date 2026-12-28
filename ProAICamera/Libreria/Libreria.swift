@@ -12,12 +12,12 @@ struct Libreria: View {
     @State private var chiedeElimina = false
     @State private var occupato = false
     @State private var messaggio: String?
+    @State private var posizione = ScrollPosition(edge: .top)
+    @State private var scorsa = false
 
     var body: some View {
         NavigationStack {
-            Group {
-                if archivio.foto.isEmpty && archivio.inArrivo == 0 { vuota } else { griglia }
-            }
+            contenuto
             .navigationTitle(scegliendo ? (scelte.isEmpty ? "Seleziona" : (scelte.count == 1 ? "1 selezionata" : "\(scelte.count) selezionate")) : "Le tue foto")
             .toolbarTitleDisplayMode(.inline)
             .toolbar { barra }
@@ -56,6 +56,32 @@ struct Libreria: View {
                 if !archivio.foto.isEmpty { Button("Seleziona") { scelte = []; scegliendo = true } }
             }
         }
+    }
+
+    private var nessuna: Bool { archivio.foto.isEmpty && archivio.inArrivo == 0 }
+
+    @ViewBuilder private var contenuto: some View {
+        #if targetEnvironment(simulator)
+        let v = Prova.valore("variante") ?? "F"
+        if v == "A" || v == "B" {
+            Group { if nessuna { vuota } else { griglia } }
+        } else if v == "C" || v == "D" {
+            griglia.overlay { if nessuna { vuota } }
+        } else { grigliaFerma }
+        #else
+        grigliaFerma
+        #endif
+    }
+
+    /// All'apertura la barra può arrivare dopo la griglia e coprirne la prima fila: finché non scorri tu, resta in cima.
+    private var grigliaFerma: some View {
+        griglia
+            .overlay { if nessuna { vuota } }
+            .scrollPosition($posizione)
+            .onScrollPhaseChange { _, f in if f != .idle { scorsa = true } }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
+                if !scorsa && y > 0.5 { posizione.scrollTo(edge: .top) }
+            }
     }
 
     private var griglia: some View {

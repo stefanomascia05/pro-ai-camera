@@ -34,7 +34,7 @@ struct Radice: View {
             .fullScreenCover(isPresented: $libreria, onDismiss: {
                 cam.coperta = false
                 Task { await cam.accendi() }
-            }) { Libreria().navigationTransition(.zoom(sourceID: "libreria", in: spazio)) }
+            }) { laLibreria }
             .onChange(of: libreria) { _, aperta in if aperta { cam.coperta = true; cam.spegni() } }
             .onAppear {
                 cam.suFoto = { f, formato in ricevi(f, formato) }
@@ -42,6 +42,14 @@ struct Radice: View {
                 prove()
                 #endif
             }
+    }
+
+    @ViewBuilder private var laLibreria: some View {
+        #if targetEnvironment(simulator)
+        if ["A", "C", "E"].contains(Prova.valore("variante") ?? "") { Libreria().navigationTransition(.zoom(sourceID: "libreria", in: spazio)) } else { Libreria() }
+        #else
+        Libreria()
+        #endif
     }
 
     private func ricevi(_ f: FotoScattata, _ formato: Formato) {

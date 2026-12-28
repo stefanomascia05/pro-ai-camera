@@ -110,6 +110,21 @@ final class ProveUI: XCTestCase {
         verifica(app.buttons.matching(identifier: "foto").count >= 1, "da allineato scatta da solo")
     }
 
+    func testLibreria() {
+        for v in ["A", "B", "C", "D", "E", "F"] {
+            apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-importa", ambiente["MISTE"]!, "-salvaInFoto", "NO", "-variante", v])
+            let f = app.buttons.matching(identifier: "foto")
+            _ = f.firstMatch.waitForExistence(timeout: 120)
+            for _ in 0..<30 where f.count < 4 { pausa(1) }
+            pausa(2); scatto("variante-\(v)-avvio")
+            diario("\(v) avvio: toccabile \(f.firstMatch.isHittable) \(f.firstMatch.frame)")
+            tocca(bottone("Torna alla fotocamera"), "torna"); pausa(2)
+            tocca(bottone("Le tue foto"), "libreria"); pausa(3); scatto("variante-\(v)-tocco")
+            diario("\(v) tocco: toccabile \(f.firstMatch.isHittable) \(f.firstMatch.frame)")
+            app.terminate()
+        }
+    }
+
     func testEditor() {
         apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-importa", ambiente["MISTE"]!, "-salvaInFoto", "NO"])
         let celle = app.buttons.matching(identifier: "foto")
@@ -119,7 +134,7 @@ final class ProveUI: XCTestCase {
         verifica(celle.count == 5, "foto importate: \(celle.count)")
 
         // RAW
-        celle.element(boundBy: 0).tap()
+        tocca(celle.element(boundBy: 0), "apri il RAW")
         verifica(bottone("Stai modificando il RAW").waitForExistence(timeout: 90), "il RAW si apre"); pausa(8); scatto("raw")
         tocca(bottone("Ambra"), "look Ambra"); pausa(3); scatto("raw-look"); gira(60); pausa(1)
         tocca(bottone("Luce"), "luce"); gira(-90); pausa(2); scatto("luce")
@@ -137,12 +152,12 @@ final class ProveUI: XCTestCase {
         tocca(bottone("Salva e chiudi"), "salva e chiudi"); pausa(3)
 
         // Le modifiche restano?
-        celle.element(boundBy: 0).tap(); pausa(6)
+        tocca(celle.element(boundBy: 0), "riapri il RAW"); pausa(6)
         verifica(bottone("Ambra").waitForExistence(timeout: 60) && bottone("Ambra").isSelected, "le modifiche al RAW restano salvate")
         tocca(bottone("Chiudi"), "chiudi"); pausa(2)
 
         // JPEG: colore, effetti, ritaglio, cornice
-        celle.element(boundBy: 2).tap(); pausa(6)
+        tocca(celle.element(boundBy: 2), "apri una JPEG"); pausa(6)
         tocca(bottone("Colore"), "colore"); pausa(1); gira(-50); pausa(1); scatto("colore")
         tocca(bottone("Tinte"), "tinte"); tocca(bottone("Verde"), "verde"); gira(60); pausa(1); scatto("tinte")
         tocca(bottone("Ruote"), "ruote"); pausa(1); scatto("ruote")
@@ -160,10 +175,10 @@ final class ProveUI: XCTestCase {
         tocca(bottone("Elimina modifiche"), "elimina modifiche"); pausa(3)
 
         // Selezione ed eliminazione
-        tocca(bottone("Seleziona"), "seleziona"); celle.element(boundBy: 3).tap(); celle.element(boundBy: 4).tap(); pausa(1); scatto("selezione")
+        tocca(bottone("Seleziona"), "seleziona"); tocca(celle.element(boundBy: 3), "foto 4"); tocca(celle.element(boundBy: 4), "foto 5"); pausa(1); scatto("selezione")
         tocca(bottone("Elimina"), "elimina"); pausa(1.5); scatto("conferma")
         let conferme = app.buttons.matching(NSPredicate(format: "label == 'Elimina'"))
-        conferme.element(boundBy: conferme.count - 1).tap(); pausa(2)
+        tocca(conferme.element(boundBy: max(0, conferme.count - 1)), "conferma"); pausa(2)
         verifica(celle.count == 3, "dopo l'eliminazione restano \(celle.count) foto")
         scatto("libreria-dopo")
     }
