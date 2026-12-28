@@ -141,6 +141,25 @@ final class ProveUI: XCTestCase {
         verifica(f.count == prima - 1, "la foto è sparita: \(prima) → \(f.count)")
     }
 
+    /// RAW: passaggio alla versione dell'iPhone e ritorno, salvataggio in Foto, foglio di condivisione.
+    func testSalvataggio() {
+        apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-importa", ambiente["MISTE"]!, "-salvaInFoto", "NO"])
+        let celle = app.buttons.matching(identifier: "foto")
+        _ = celle.firstMatch.waitForExistence(timeout: 180)
+        for _ in 0..<40 where celle.count < 5 { pausa(1) }
+        tocca(celle.element(boundBy: 0), "apri il RAW")
+        verifica(bottone("Stai modificando il RAW").waitForExistence(timeout: 240), "il RAW si apre")
+        tocca(bottone("Ambra"), "look Ambra"); pausa(5); scatto("sal-raw")
+        tocca(bottone("Stai modificando il RAW"), "passa alla versione dell'iPhone"); pausa(4); scatto("sal-versione")
+        let altra = bottone("Stai modificando la versione dell'iPhone")
+        diario("versione dell'iPhone: \(altra.exists)")
+        if altra.exists { tocca(altra, "torna al RAW"); pausa(4) }
+        tocca(bottone("Esporta"), "esporta"); tocca(bottone("Salva in Foto"), "salva in Foto")
+        verifica(app.staticTexts["Salvata in Foto"].waitForExistence(timeout: 300), "il RAW modificato si salva in Foto"); scatto("sal-salvata")
+        tocca(bottone("Esporta"), "esporta"); tocca(bottone("Condividi"), "condividi")
+        verifica(app.otherElements["ActivityListView"].waitForExistence(timeout: 240), "si apre il foglio di condivisione"); pausa(3); scatto("sal-condividi")
+    }
+
     func testEditor() {
         apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-importa", ambiente["MISTE"]!, "-salvaInFoto", "NO"])
         let celle = app.buttons.matching(identifier: "foto")

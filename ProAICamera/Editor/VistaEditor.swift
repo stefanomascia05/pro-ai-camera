@@ -147,6 +147,9 @@ struct VistaEditor: View {
         GeometryReader { g in
             ZStack {
                 VistaMetal(immagine: m.resa, zoom: zoom, sposta: sposta, margine: m.ritagliando ? 26 : 6)
+                    .accessibilityElement()
+                    .accessibilityAddTraits(.isImage)
+                    .accessibilityLabel("Foto in modifica")
                 if m.resa == nil && m.errore == nil { ProgressView().tint(.white) }
                 if let e = m.errore { Text(e).foregroundStyle(.secondary) }
                 if m.ritagliando, m.resa != nil {
@@ -175,7 +178,6 @@ struct VistaEditor: View {
                 .onEnded { _ in spostaPartenza = nil })
             // Tieni premuto per rivedere l'originale.
             .onLongPressGesture(minimumDuration: 0.18, maximumDistance: 8, perform: { if !m.ritagliando { m.confronto = true } }, onPressingChanged: { giu in if !giu { m.confronto = false } })
-            .accessibilityLabel("Foto in modifica")
         }
         .clipped()
     }
