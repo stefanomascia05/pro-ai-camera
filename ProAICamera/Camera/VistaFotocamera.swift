@@ -6,7 +6,6 @@ struct VistaFotocamera: View {
     @Environment(Archivio.self) private var archivio
     @Environment(\.scenePhase) private var fase
 
-    var spazio: Namespace.ID
     var apriLibreria: () -> Void
 
     @State private var mostraPose = false
@@ -505,7 +504,6 @@ struct VistaFotocamera: View {
                     MiniaturaUltima(foto: archivio.foto.first, inArrivo: archivio.inArrivo > 0).rotationEffect(giro)
                 }
                 .buttonStyle(Premibile())
-                .matchedTransitionSource(id: "libreria", in: spazio)
                 .accessibilityLabel("Le tue foto")
                 Spacer()
                 Segmenti(voci: cam.frontale ? [(Modo.pose, "Pose"), (.foto, "Foto")] : [(Modo.pose, "Pose"), (.foto, "Foto"), (.pro, "Pro")], scelta: modo)

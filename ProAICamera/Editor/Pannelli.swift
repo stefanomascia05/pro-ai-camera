@@ -227,15 +227,21 @@ private struct Provino: View {
             var r = ricetta
             r.geometria = Geometria()
             r.cornice = .nessuna
-            immagine = await Task.detached(priority: .utility) {
+            immagine = await FilaProvini.condivisa.fai {
                 var o = Pellicola.Opzioni()
                 o.lato = 32
                 o.tetto = s.tetto
                 let i = Pellicola.condivisa.rendi(s.immagine, r, dati: DatiScatto(), o)
                 return Pellicola.condivisa.contesto.createCGImage(i, from: i.extent, format: .RGBA8, colorSpace: Pellicola.p3)
-            }.value
+            }
         }
     }
+}
+
+/// I provini si fanno uno alla volta, così la foto grande non aspetta.
+private actor FilaProvini {
+    static let condivisa = FilaProvini()
+    func fai(_ lavoro: @Sendable () -> CGImage?) -> CGImage? { Task.isCancelled ? nil : lavoro() }
 }
 
 // MARK: Luce

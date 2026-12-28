@@ -29,13 +29,15 @@ final class FotocameraFinta {
     @ObservationIgnored private var voluto: CGFloat = 1
     @ObservationIgnored private let contesto = CIContext()
     @ObservationIgnored private let coda = DispatchQueue(label: "proai.finta")
+    @ObservationIgnored private var occupata = false
+    @ObservationIgnored private var ultima = CGRect.zero
 
     func avvia() {
         guard orologio == nil else { return }
         if let p = Prova.valore("foto"), let i = CIImage(contentsOf: URL(fileURLWithPath: p)) { scena = i } else {
             scena = CIImage(color: .gray).cropped(to: CGRect(x: 0, y: 0, width: 1200, height: 1600))
         }
-        orologio = Timer.scheduledTimer(withTimeInterval: 1 / 12, repeats: true) { [weak self] _ in
+        orologio = Timer.scheduledTimer(withTimeInterval: 1 / 8, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.passo() }
         }
     }
@@ -58,18 +60,31 @@ final class FotocameraFinta {
     }
 
     private func passo() {
-        guard let scena else { return }
+        guard let scena, !occupata else { return }
+        occupata = true
         fattore += (voluto - fattore) * 0.25
         let f = finestra
-        var b: CVPixelBuffer?
-        CVPixelBufferCreate(nil, 1080, 1440, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &b)
-        guard let b else { return }
-        let k = 1080 / f.width
-        let img = scena.cropped(to: f).transformed(by: CGAffineTransform(translationX: -f.minX, y: -f.minY)).transformed(by: CGAffineTransform(scaleX: k, y: k))
-        contesto.render(img, to: b)
-        immagine = contesto.createCGImage(img, from: CGRect(x: 0, y: 0, width: 1080, height: 1440))
-        let s = suFotogramma
-        coda.async { s?(b) }
+        // Disegna su un'altra coda e solo se l'inquadratura cambia: i Mac delle prove sono lenti e l'app deve restare libera.
+        let nuova = f != ultima
+        ultima = f
+        let s = suFotogramma, contesto = contesto
+        coda.async { [weak self] in
+            var b: CVPixelBuffer?
+            CVPixelBufferCreate(nil, 1080, 1440, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &b)
+            var cg: CGImage?
+            if let b {
+                let k = 1080 / f.width
+                let img = scena.cropped(to: f).transformed(by: CGAffineTransform(translationX: -f.minX, y: -f.minY)).transformed(by: CGAffineTransform(scaleX: k, y: k))
+                contesto.render(img, to: b)
+                if nuova { cg = contesto.createCGImage(img, from: CGRect(x: 0, y: 0, width: 1080, height: 1440)) }
+                s?(b)
+            }
+            let fatta = cg
+            Task { @MainActor in
+                if let fatta { self?.immagine = fatta }
+                self?.occupata = false
+            }
+        }
     }
 
     func foto() -> Data? {

@@ -17,7 +17,7 @@ struct Libreria: View {
 
     var body: some View {
         NavigationStack {
-            contenuto
+            grigliaFerma
             .navigationTitle(scegliendo ? (scelte.isEmpty ? "Seleziona" : (scelte.count == 1 ? "1 selezionata" : "\(scelte.count) selezionate")) : "Le tue foto")
             .toolbarTitleDisplayMode(.inline)
             .toolbar { barra }
@@ -59,19 +59,6 @@ struct Libreria: View {
     }
 
     private var nessuna: Bool { archivio.foto.isEmpty && archivio.inArrivo == 0 }
-
-    @ViewBuilder private var contenuto: some View {
-        #if targetEnvironment(simulator)
-        let v = Prova.valore("variante") ?? "F"
-        if v == "A" || v == "B" {
-            Group { if nessuna { vuota } else { griglia } }
-        } else if v == "C" || v == "D" {
-            griglia.overlay { if nessuna { vuota } }
-        } else { grigliaFerma }
-        #else
-        grigliaFerma
-        #endif
-    }
 
     /// All'apertura la barra può arrivare dopo la griglia e coprirne la prima fila: finché non scorri tu, resta in cima.
     private var grigliaFerma: some View {
