@@ -14,6 +14,8 @@ struct Scena {
     var corpi: [CGRect] = []
     var animali: [CGRect] = []
     var oggetti: [CGRect] = []              // salienza per oggetti
+    var sagome: [CGRect] = []               // soggetti ritagliati dallo sfondo
+    var musi: [CGRect] = []
     var attenzione: [CGRect] = []
     var sguardo: CGFloat = 0                // -1 guarda a sinistra, +1 a destra
     var orizzonte: CGFloat? = nil           // altezza 0...1
@@ -132,7 +134,16 @@ enum Compositore {
             return Soggetto(rect: tutto, fuoco: fuoco, tipo: quanti > 1 ? .gruppo : .persona, volto: volti.isEmpty ? nil : unione(volti))
         }
         if let a = s.animali.max(by: { area($0) < area($1) }) {
-            return Soggetto(rect: a, fuoco: CGPoint(x: a.midX, y: a.minY + a.height * 0.36), tipo: .animale, volto: nil)
+            let m = s.musi.first { a.intersects($0) && $0.height > a.height * 0.12 }
+            let f = m.map { CGPoint(x: $0.midX, y: $0.midY) } ?? CGPoint(x: a.midX, y: a.minY + a.height * 0.36)
+            return Soggetto(rect: a, fuoco: f, tipo: .animale, volto: m)
+        }
+        // Tra le sagome conta quella che attira di più lo sguardo; se sono vicine si prendono insieme.
+        if !s.sagome.isEmpty {
+            func peso(_ r: CGRect) -> Double { (s.mappa?.massa(r) ?? 0) + Double(area(r)) * 0.5 }
+            let prima = s.sagome.max { peso($0) < peso($1) }!
+            let tutte = unione(s.sagome.filter { peso($0) > peso(prima) * 0.45 && $0.insetBy(dx: -0.06, dy: -0.06).intersects(prima) })
+            if area(tutte) < 0.80 { return Soggetto(rect: tutte, fuoco: CGPoint(x: tutte.midX, y: tutte.midY), tipo: .oggetto, volto: nil) }
         }
         if let o = s.oggetti.max(by: { area($0) < area($1) }), area(o) < 0.72 {
             return Soggetto(rect: o, fuoco: CGPoint(x: o.midX, y: o.midY), tipo: .oggetto, volto: nil)
@@ -187,7 +198,9 @@ enum Compositore {
     /// Prende le migliori, evitando doppioni troppo simili.
     static func migliori(_ c: [Inquadratura], quante: Int) -> [Inquadratura] {
         var scelte: [Inquadratura] = []
-        for i in c.sorted(by: { $0.punti > $1.punti }) {
+        let ordinate = c.sorted { $0.punti > $1.punti }
+        for i in ordinate {
+            if let prima = ordinate.first, quante <= 3, i.punti < prima.punti - 1.7 { break }     // meglio poche che brutte
             if scelte.contains(where: { iou($0.riquadro, i.riquadro) > 0.62 || ($0.schema == i.schema && iou($0.riquadro, i.riquadro) > 0.45) }) { continue }
             scelte.append(i)
             if scelte.count == quante { break }
@@ -223,10 +236,16 @@ enum Compositore {
                 let m = v.insetBy(dx: -v.width * 0.18, dy: -v.height * 0.30)
                 if !r.contains(m.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))) { p -= 3 }
                 let altezzaVolto = Double(v.height / r.height)
-                p += 1.0 * campana(altezzaVolto, g.tipo == .gruppo ? 0.16 : 0.24, 0.15)
-                if altezzaVolto > 0.45 { p -= 1.2 }
+                let ideale = g.tipo == .gruppo ? 0.16 : (g.tipo == .animale ? 0.42 : 0.24)
+                let ritratto = campana(altezzaVolto, ideale, 0.15)
+                // Se la persona si vede tutta, la figura intera è un'alternativa forte al ritratto stretto.
+                let alta = Double(g.rect.height / r.height)
+                let intera = tenuto > 0.985 && persona && g.rect.maxY < 0.975 && altezzaVolto < 0.16 ? 1.45 * campana(alta, 0.80, 0.16) : 0
+                p += max(ritratto, intera)
+                if altezzaVolto > (g.tipo == .animale ? 0.7 : 0.45) { p -= 1.2 }
                 let aria = Double((v.minY - r.minY) / r.height)
                 p += 0.5 * campana(aria, 0.13, 0.08)
+                if g.tipo == .animale { p -= (1 - tenuto) * 0.4 }
                 if aria < 0.03 { p -= 0.8 }
             } else {
                 p -= (1 - tenuto) * (persona ? 1.2 : 2.6)
@@ -297,7 +316,7 @@ enum Compositore {
             if dentroMassa > 1e-6 { p -= 0.12 * abs(2 * sinistra / dentroMassa - 1) }
         }
         // Ritagliare molto costa qualità.
-        p -= 0.9 * pow(Double(1 - scala), 2.2)
+        p -= 1.35 * pow(Double(1 - scala), 2)
         return (p, schema)
     }
 

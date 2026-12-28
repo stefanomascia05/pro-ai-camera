@@ -139,7 +139,7 @@ for f in foto {
         print(f, rap, ms, "ms", e.inquadrature.map { "\($0.titolo) \(String(format: "%.2f", $0.punti))" }, "consigli", e.consigli)
         if k == 0 {
             let s = e.scena
-            print("   volti", s.volti.count, "corpi", s.corpi.count, "animali", s.animali, "oggetti", s.oggetti.count, "attenzione", s.attenzione.count, "mappa", s.mappa?.w ?? 0, "orizzonte", s.orizzonte ?? -1, "incl", s.inclinazione, "luma", s.lumaMedia, "bruciati", s.bruciati, s.parole)
+            print("   volti", s.volti.count, "corpi", s.corpi.count, "animali", s.animali, "musi", s.musi, "sagome", s.sagome, "oggetti", s.oggetti, "attenzione", s.attenzione.count, "mappa", s.mappa?.w ?? 0, "orizzonte", s.orizzonte ?? -1, "incl", s.inclinazione, "luma", s.lumaMedia, "bruciati", s.bruciati, s.parole)
         }
     }
     let mini = tela(W * 3 / 2, H / 2)
@@ -229,28 +229,22 @@ do {
         let k = min((cw - 16) / s.campo.width, (ch - 40) / s.campo.height, 24)
         c.draw(s.immagine, in: CGRect(x: x + (cw - s.campo.width * k) / 2, y: y + 28, width: s.campo.width * k, height: s.campo.height * k))
         Pellicola.scrivi(c, p.nome, font: "HelveticaNeue", corpo: 12, colore: CGColor(gray: 0.8, alpha: 1), x: x + 6, y: y + 8)
-        // La sagoma, colorata come una persona, viene riconosciuta e riceve un punteggio alto?
+        // Le giunture della sagoma, passate al confronto, devono riconoscere proprio quella posa.
         if p.taglio == "intera", p.figure.count == 1 {
-            let t = CGContext(data: nil, width: 900, height: 1200, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-            t.setFillColor(CGColor(srgbRed: 0.75, green: 0.8, blue: 0.85, alpha: 1)); t.fill(CGRect(x: 0, y: 0, width: 900, height: 1200))
-            let kk = min(800 / s.campo.width, 1050 / s.campo.height)
-            let r = CGRect(x: 450 - s.campo.width * kk / 2, y: 60, width: s.campo.width * kk, height: s.campo.height * kk)
-            t.saveGState(); t.clip(to: r, mask: s.immagine); t.setFillColor(CGColor(srgbRed: 0.55, green: 0.36, blue: 0.27, alpha: 1)); t.fill(r); t.restoreGState()
-            var b: CVPixelBuffer?
-            CVPixelBufferCreate(nil, 900, 1200, kCVPixelFormatType_32BGRA, nil, &b)
-            CVPixelBufferLockBaseAddress(b!, [])
-            let bc = CGContext(data: CVPixelBufferGetBaseAddress(b!), width: 900, height: 1200, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(b!), space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
-            bc.draw(t.makeImage()!, in: CGRect(x: 0, y: 0, width: 900, height: 1200))
-            CVPixelBufferUnlockBaseAddress(b!, [])
-            let q = ConfrontoPosa.persone(b!)
-            if !q.isEmpty {
-                trovate += 1
-                let giusto = ConfrontoPosa.confronta(p, specchio: false, q) ?? 0
-                let altre = pose.filter { $0.id != p.id && $0.figure.count == 1 && $0.taglio == "intera" }.map { ConfrontoPosa.confronta($0, specchio: false, q) ?? 0 }
-                print("posa \(p.nome): \(Int(giusto * 100))% (media delle altre \(Int(altre.reduce(0, +) / Double(max(1, altre.count)) * 100))%)")
+            let o = Scheletro(p.figure[0])
+            func q(_ a: String, _ s: String) -> [String: CGPoint] {
+                ["dS": o[a + "Sh"], "dG": o[a + "El"], "dP": o[a + "Wr"], "dA": o[a + "Hip"], "dK": o[a + "Kn"], "dC": o[a + "An"],
+                 "sS": o[s + "Sh"], "sG": o[s + "El"], "sP": o[s + "Wr"], "sA": o[s + "Hip"], "sK": o[s + "Kn"], "sC": o[s + "An"]]
+            }
+            for (nome, punti) in [("fronte", q("a", "b")), ("spalle", q("b", "a"))] {
+                let r = ConfrontoPosa.angoli(punti)!
+                let v = ConfrontoPosa.confronta(p, specchio: false, [(angoli: r.0, x: r.1)])!
+                if v < 0.97 { print("ATTENZIONE posa", p.nome, nome, v, r.0) } else { trovate += 1 }
+                let altre = pose.filter { $0.id != p.id && $0.figure.count == 1 && $0.taglio == "intera" }.map { ($0.nome, ConfrontoPosa.confronta($0, specchio: false, [(angoli: r.0, x: r.1)])!) }.max { $0.1 < $1.1 }!
+                if nome == "fronte" { print("posa \(p.nome) \(Int(v * 100))%, la più simile: \(altre.0) \(Int(altre.1 * 100))%") }
             }
         }
     }
-    print("sagome riconosciute come persone:", trovate)
+    print("confronti riusciti:", trovate)
     salva(c.makeImage()!, "pose.jpg")
 }

@@ -1,0 +1,88 @@
+import SwiftUI
+
+@main
+struct ProAICameraApp: App {
+    @State private var cam = Fotocamera()
+    @State private var archivio = Archivio()
+    @State private var mieiLook = MieiLook()
+
+    init() {
+        UserDefaults.standard.register(defaults: ["salvaInFoto": true, "zoomAutomatico": true, "livella": true])
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            Radice()
+                .environment(cam)
+                .environment(archivio)
+                .environment(mieiLook)
+                .preferredColorScheme(.dark)
+                .tint(Tema.ambra)
+        }
+    }
+}
+
+struct Radice: View {
+    @Environment(Fotocamera.self) private var cam
+    @Environment(Archivio.self) private var archivio
+    @State private var libreria = false
+
+    var body: some View {
+        VistaFotocamera { libreria = true }
+            .statusBarHidden()
+            .fullScreenCover(isPresented: $libreria, onDismiss: { Task { await cam.accendi() } }) { Libreria() }
+            .onChange(of: libreria) { _, aperta in if aperta { cam.spegni() } }
+            .onAppear {
+                cam.suFoto = { f, taglio, davanti in ricevi(f, taglio) }
+                #if targetEnvironment(simulator)
+                prove()
+                #endif
+            }
+    }
+
+    private func ricevi(_ f: FotoScattata, _ taglio: CGRect) {
+        var r = Ricetta()
+        if taglio.width < 0.999 || taglio.height < 0.999 { r.geometria.ritaglio = taglio }
+        r.effetti.seme = Int.random(in: 1...9999)
+        Task {
+            let nuova: Foto?
+            if let g = f.grezza {
+                nuova = await archivio.aggiungi(g, estensione: "dng", raw: true, elaborata: f.elaborata, ricetta: r)
+            } else if let e = f.elaborata {
+                nuova = await archivio.aggiungi(e, estensione: "heic", raw: false, ricetta: r)
+            } else { nuova = nil }
+            guard let nuova else {
+                cam.messaggio = "Non riesco a salvare. Controlla lo spazio libero."
+                cam.pulisciMessaggio()
+                return
+            }
+            if UserDefaults.standard.bool(forKey: "salvaInFoto") {
+                do { try await Esportazione.inFoto(nuova) } catch {
+                    cam.messaggio = error.localizedDescription
+                    cam.pulisciMessaggio(dopo: 4)
+                }
+            }
+        }
+    }
+
+    #if targetEnvironment(simulator)
+    private func prove() {
+        guard let c = Prova.valore("importa") else { return }
+        Task {
+            if archivio.foto.isEmpty {
+                for (i, u) in ((try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: c), includingPropertiesForKeys: nil)) ?? []).sorted(by: { $0.path < $1.path }).enumerated() {
+                    guard let d = try? Data(contentsOf: u) else { continue }
+                    var r = Ricetta()
+                    let look = ["meriggio", "carbone", "litorale", "lampara", "salina"][i % 5]
+                    r.look = look
+                    r.effetti = Look.trova(look).effetti(da: r.effetti)
+                    if i % 3 == 1 { r.cornice = .bianco; r.timbroData = true }
+                    if i % 3 == 2 { r.cornice = .negativo }
+                    await archivio.aggiungi(d, estensione: "jpg", raw: false, ricetta: r)
+                }
+            }
+            libreria = true
+        }
+    }
+    #endif
+}

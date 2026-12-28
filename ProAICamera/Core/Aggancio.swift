@@ -77,8 +77,8 @@ final class Aggancio {
 
     /// Trasformazione che porta i punti di `da` nei punti di `a` (pixel, origine in basso a sinistra).
     static func omografia(da: CVPixelBuffer, a: CVPixelBuffer) -> simd_float3x3? {
-        let r = VNHomographicImageRegistrationRequest(targetedCVPixelBuffer: da)
-        do { try VNImageRequestHandler(cvPixelBuffer: a).perform([r]) } catch { return nil }
+        let r = VNHomographicImageRegistrationRequest(targetedCVPixelBuffer: a)
+        do { try VNImageRequestHandler(cvPixelBuffer: da).perform([r]) } catch { return nil }
         guard let o = r.results?.first else { return nil }
         let m = o.warpTransform
         guard abs(m.determinant) > 1e-8 else { return nil }

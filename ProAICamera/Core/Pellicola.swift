@@ -40,7 +40,7 @@ final class Pellicola {
 
         if fx.chiarezza != 0 {
             img = img.clampedToExtent()
-                .applyingFilter("CIUnsharpMask", parameters: [kCIInputRadiusKey: lungo * 0.02, kCIInputIntensityKey: Double(fx.chiarezza) * 0.55])
+                .applyingFilter("CIUnsharpMask", parameters: [kCIInputRadiusKey: lungo * 0.02, kCIInputIntensityKey: Double(fx.chiarezza) * 0.38])
                 .cropped(to: e)
         }
         if fx.nitidezza > 0 {
@@ -186,11 +186,10 @@ final class Pellicola {
     }
 
     private func somma(_ sopra: CIImage, _ sotto: CIImage) -> CIImage {
-        sopra.applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: sotto]).cropped(to: sotto.extent)
-            .applyingFilter("CIColorClamp", parameters: [
-                "inputMinComponents": CIVector(x: 0, y: 0, z: 0, w: 1),
-                "inputMaxComponents": CIVector(x: 4, y: 4, z: 4, w: 1),
-            ])
+        // La somma raddoppia anche l'alfa: va riportato a 1, altrimenti l'immagine si scurisce.
+        sopra.applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: sotto])
+            .cropped(to: sotto.extent)
+            .settingAlphaOne(in: sotto.extent)
     }
 
     /// Alone rossastro attorno alle luci forti, come sulla pellicola senza strato antialo.
@@ -221,7 +220,7 @@ final class Pellicola {
             .cropped(to: e.insetBy(dx: -8, dy: -8))
             .settingAlphaOne(in: e.insetBy(dx: -8, dy: -8))
         let raggio = max(0.4, passo * 0.55)
-        let k = 0.9 * q * (1 + raggio * 0.55)
+        let k = 0.42 * q * (1 + raggio * 0.6)
         let grigio = rumore
             .applyingFilter("CIColorMatrix", parameters: [
                 "inputRVector": CIVector(x: 0.5, y: 0.5, z: 0, w: 0),
@@ -244,19 +243,25 @@ final class Pellicola {
 
     private func vignetta(_ img: CIImage, _ q: Double) -> CIImage {
         let e = img.extent
+        // Gradiente 0 → 1 dal centro all'angolo, incurvato: scurisce piano e senza bordi visibili.
         let f = CIFilter.radialGradient()
-        f.center = .zero
-        f.radius0 = 0.55
-        f.radius1 = 1.45
-        f.color0 = CIColor(red: 1, green: 1, blue: 1)
-        let v = 1 - 0.85 * q
-        f.color1 = CIColor(red: v, green: v, blue: v)
-        // Il gradiente nasce su un cerchio unitario e diventa un'ellisse grande quanto la foto.
         let scala: CGFloat = 1000
-        f.radius0 *= Float(scala)
-        f.radius1 *= Float(scala)
+        f.center = .zero
+        f.radius0 = 0
+        f.radius1 = Float(scala * 1.45)
+        f.color0 = CIColor(red: 0, green: 0, blue: 0)
+        f.color1 = CIColor(red: 1, green: 1, blue: 1)
+        let v = 0.80 * q
         let m = f.outputImage!
             .cropped(to: CGRect(x: -scala * 1.1, y: -scala * 1.1, width: scala * 2.2, height: scala * 2.2))
+            .applyingFilter("CIGammaAdjust", parameters: ["inputPower": 2.6])
+            .applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: -v, y: 0, z: 0, w: 0),
+                "inputGVector": CIVector(x: 0, y: -v, z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: -v, w: 0),
+                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 1),
+                "inputBiasVector": CIVector(x: 1, y: 1, z: 1, w: 0),
+            ])
             .transformed(by: CGAffineTransform(scaleX: e.width / 2 / scala, y: e.height / 2 / scala)
                 .concatenating(CGAffineTransform(translationX: e.midX, y: e.midY)))
             .cropped(to: e)

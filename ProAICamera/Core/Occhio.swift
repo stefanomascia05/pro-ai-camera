@@ -70,9 +70,11 @@ enum Occhio {
         let attenzione = VNGenerateAttentionBasedSaliencyImageRequest()
         let orizzonte = VNDetectHorizonRequest()
         let classi = VNClassifyImageRequest()
+        let sagome = VNGenerateForegroundInstanceMaskRequest()
+        let musi = VNDetectAnimalBodyPoseRequest()
         let h = VNImageRequestHandler(cgImage: img)
         // Una per volta: se una richiesta non è disponibile le altre funzionano lo stesso.
-        for r in [volti, corpi, animali, oggetti, attenzione, orizzonte, classi] as [VNRequest] {
+        for r in [volti, corpi, animali, oggetti, attenzione, orizzonte, classi, sagome, musi] as [VNRequest] {
             #if targetEnvironment(simulator)
             soloCPU(r)
             #endif
@@ -86,6 +88,8 @@ enum Occhio {
         s.corpi = (corpi.results ?? []).filter { $0.confidence > 0.5 }.map { gira($0.boundingBox).intersection(unita) }.filter { !$0.isNull && $0.height > 0.05 }
         s.animali = (animali.results ?? []).map { gira($0.boundingBox).intersection(unita) }.filter { !$0.isNull }
         s.oggetti = (oggetti.results?.first?.salientObjects ?? []).map { gira($0.boundingBox).intersection(unita) }.filter { !$0.isNull && $0.width * $0.height > 0.004 }
+        if let m = sagome.results?.first { s.sagome = riquadri(m.instanceMask) }
+        s.musi = (musi.results ?? []).compactMap { muso($0) }
         if let a = attenzione.results?.first {
             s.attenzione = (a.salientObjects ?? []).map { gira($0.boundingBox) }
             s.mappa = mappa(a.pixelBuffer)
@@ -97,6 +101,38 @@ enum Occhio {
         luce(img, &s)
         s.orizzonte = lineaOrizzonte(img, s)
         return s
+    }
+
+    /// Rettangoli delle sagome in primo piano: molto più precisi della salienza.
+    private static func riquadri(_ b: CVPixelBuffer) -> [CGRect] {
+        CVPixelBufferLockBaseAddress(b, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(b, .readOnly) }
+        guard CVPixelBufferGetPixelFormatType(b) == kCVPixelFormatType_OneComponent8, let p = CVPixelBufferGetBaseAddress(b) else { return [] }
+        let w = CVPixelBufferGetWidth(b), h = CVPixelBufferGetHeight(b), riga = CVPixelBufferGetBytesPerRow(b)
+        var lim: [UInt8: (x0: Int, y0: Int, x1: Int, y1: Int, n: Int)] = [:]
+        let q = p.assumingMemoryBound(to: UInt8.self)
+        for y in 0..<h {
+            for x in 0..<w {
+                let v = q[y * riga + x]
+                guard v != 0 else { continue }
+                var l = lim[v] ?? (x, y, x, y, 0)
+                l.x0 = min(l.x0, x); l.x1 = max(l.x1, x); l.y0 = min(l.y0, y); l.y1 = max(l.y1, y); l.n += 1
+                lim[v] = l
+            }
+        }
+        return lim.values.filter { $0.n > w * h / 250 }.map {
+            CGRect(x: CGFloat($0.x0) / CGFloat(w), y: CGFloat($0.y0) / CGFloat(h), width: CGFloat($0.x1 - $0.x0 + 1) / CGFloat(w), height: CGFloat($0.y1 - $0.y0 + 1) / CGFloat(h))
+        }
+    }
+
+    private static func muso(_ o: VNAnimalBodyPoseObservation) -> CGRect? {
+        guard let p = try? o.recognizedPoints(.head) else { return nil }
+        let q = p.values.filter { $0.confidence > 0.3 }.map(\.location)
+        guard q.count >= 3 else { return nil }
+        var r = CGRect(origin: q[0], size: .zero)
+        for k in q.dropFirst() { r = r.union(CGRect(origin: k, size: .zero)) }
+        guard r.width > 0.02, r.height > 0.02 else { return nil }
+        return gira(r.insetBy(dx: -r.width * 0.18, dy: -r.height * 0.12)).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
     }
 
     private static func mappa(_ b: CVPixelBuffer) -> Mappa? {

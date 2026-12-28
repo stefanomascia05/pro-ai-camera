@@ -1,0 +1,45 @@
+name: ProAICamera
+options:
+  bundleIdPrefix: com.stefanomascia
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    CODE_SIGN_IDENTITY: ""
+    TARGETED_DEVICE_FAMILY: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+targets:
+  ProAICamera:
+    type: application
+    platform: iOS
+    sources:
+      - ProAICamera
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.stefanomascia.proaicamera
+        PRODUCT_NAME: ProAICamera
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: ProAICamera/Info.plist
+      properties:
+        CFBundleDisplayName: Pro AI Camera
+        CFBundleDevelopmentRegion: it
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIUserInterfaceStyle: Dark
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        UIRequiresFullScreen: true
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSCameraUsageDescription: Pro AI Camera usa la fotocamera per inquadrare, suggerirti lo scatto e fotografare.
+        NSPhotoLibraryAddUsageDescription: Pro AI Camera salva in Foto gli scatti e le modifiche che esporti.
+        NSMotionUsageDescription: Pro AI Camera usa i sensori di movimento per la livella.

@@ -1,0 +1,429 @@
+import SwiftUI
+import AVFoundation
+import CoreImage
+
+enum Formato: String, CaseIterable, Identifiable {
+    case tre4 = "3:4", quattro5 = "4:5", due3 = "2:3", uno1 = "1:1", nove16 = "9:16"
+    var id: String { rawValue }
+    var rapporto: CGFloat {
+        switch self {
+        case .tre4: return 3 / 4.0
+        case .quattro5: return 4 / 5.0
+        case .due3: return 2 / 3.0
+        case .uno1: return 1
+        case .nove16: return 9 / 16.0
+        }
+    }
+}
+
+enum Griglia: String, CaseIterable, Identifiable {
+    case nessuna, terzi, aurea, diagonali, centro
+    var id: String { rawValue }
+    var nome: String { ["nessuna": "Nessuna", "terzi": "Terzi", "aurea": "Sezione aurea", "diagonali": "Diagonali", "centro": "Croce"][rawValue]! }
+}
+
+enum ParametroPro: String, CaseIterable, Identifiable {
+    case ev, iso, tempo, bianco, fuoco
+    var id: String { rawValue }
+}
+
+struct GuidaPosa: Equatable {
+    var posa: Posa
+    var specchio = false
+    var scala: CGFloat = 1
+    var sposta: CGSize = .zero
+}
+
+@MainActor @Observable
+final class Fotocamera {
+    enum Permesso { case daChiedere, negato, dato }
+
+    // Stato generale
+    var permesso: Permesso = .daChiedere
+    private(set) var stato = StatoFotocamera()
+    private(set) var lettura = LetturaEsposizione()
+    var frontale = false
+    var pro = false
+    var raw = false
+    var formato: Formato = Formato(rawValue: UserDefaults.standard.string(forKey: "formato") ?? "") ?? .tre4 {
+        didSet {
+            UserDefaults.standard.set(formato.rawValue, forKey: "formato")
+            if formato != oldValue { togliRiquadro() }
+        }
+    }
+    var flash: AVCaptureDevice.FlashMode = .off
+    var autoscatto = 0
+    private(set) var conto: Int?
+    private(set) var staScattando = false
+    private(set) var lampo = false
+    var obiettivoPro: AVCaptureDevice.DeviceType = .builtInWideAngleCamera
+    var manuali = ImpostazioniManuali() { didSet { if manuali != oldValue { motore.imposta(manuali) } } }
+    var parametro: ParametroPro = .ev
+    private(set) var istogramma: [Float] = []
+
+    // Scansione e guida
+    private(set) var staGuardando = false
+    private(set) var proposte: [Inquadratura] = []      // coordinate dell'immagine dritta al momento della scansione
+    private(set) var scelta: Inquadratura?
+    private(set) var consigli: [String] = []
+    private(set) var evConsigliato: Double?
+    private(set) var bersaglio: CGRect?                 // coordinate dell'anteprima, aggiornate a ogni fotogramma
+    private(set) var centrato = false
+    private(set) var allineato = false
+    private(set) var suggerimento = ""
+    var disegna = false
+    var messaggio: String?
+
+    // Pose
+    var guida: GuidaPosa? { didSet { aggiornaGuida() } }
+    private(set) var somiglianza: Double?
+
+    let livella = Livella()
+    let motore = MotoreFotocamera()
+    let elaboratore = Elaboratore()
+    @ObservationIgnored var suFoto: ((FotoScattata, CGRect, Bool) -> Void)?
+
+    @ObservationIgnored private var fotogrammaScansione: CVPixelBuffer?
+    @ObservationIgnored private var giroScansione: Giro = .dritto
+    @ObservationIgnored private var ultimoZoom = Date.distantPast
+    @ObservationIgnored private var allineatoDa: Date?
+    @ObservationIgnored private var autoFatto = false
+    @ObservationIgnored private var compito: Task<Void, Never>?
+    #if targetEnvironment(simulator)
+    let finta = FotocameraFinta()
+    #endif
+
+    init() {
+        motore.suStato = { [weak self] s in
+            guard let self else { return }
+            self.stato = s
+            if s.raw == .nessuno { self.raw = false }
+        }
+        motore.suLettura = { [weak self] l in if self?.lettura != l { self?.lettura = l } }
+        let e = elaboratore
+        motore.suFotogramma = { e.arriva($0) }
+        e.suRiquadro = { r, perso in Task { @MainActor [weak self] in self?.muovi(r, perso) } }
+        e.suPosa = { v in Task { @MainActor [weak self] in self?.confrontata(v) } }
+        e.suIstogramma = { v in Task { @MainActor [weak self] in self?.istogramma = v } }
+        #if targetEnvironment(simulator)
+        finta.suFotogramma = { e.arriva($0) }
+        #endif
+    }
+
+    // MARK: Avvio
+
+    func accendi() async {
+        #if targetEnvironment(simulator)
+        permesso = .dato
+        stato = FotocameraFinta.stato
+        finta.avvia()
+        #else
+        switch AVCaptureDevice.authorizationStatus(for: .video) {
+        case .authorized: permesso = .dato
+        case .notDetermined: permesso = await AVCaptureDevice.requestAccess(for: .video) ? .dato : .negato
+        default: permesso = .negato
+        }
+        guard permesso == .dato else { return }
+        if !stato.pronta { configura() }
+        motore.avvia()
+        #endif
+        livella.avvia()
+    }
+
+    func spegni() {
+        motore.ferma()
+        livella.ferma()
+        compito?.cancel()
+        conto = nil
+        #if targetEnvironment(simulator)
+        finta.ferma()
+        #endif
+    }
+
+    func configura() {
+        #if !targetEnvironment(simulator)
+        motore.configura(frontale: frontale, pro: pro && !frontale, obiettivo: obiettivoPro, raw: raw && pro,
+                         alta: UserDefaults.standard.bool(forKey: "altaRisoluzione"))
+        #endif
+        elaboratore.istogramma(pro)
+    }
+
+    func giraFotocamera() {
+        frontale.toggle()
+        togliRiquadro()
+        manuali = ImpostazioniManuali()
+        configura()
+        aggiornaGuida()
+    }
+
+    func cambiaPro() {
+        pro.toggle()
+        if !pro { manuali = ImpostazioniManuali() }
+        parametro = .ev
+        togliRiquadro()
+        configura()
+        #if targetEnvironment(simulator)
+        var s = FotocameraFinta.stato
+        s.raw = .proraw
+        stato = s
+        #endif
+    }
+
+    func cambiaRAW() {
+        raw.toggle()
+        configura()
+    }
+
+    func scegli(_ o: Obiettivo) {
+        if pro && !frontale {
+            guard obiettivoPro != o.tipo else { return }
+            obiettivoPro = o.tipo
+            togliRiquadro()
+            configura()
+        } else {
+            zoom(o.zoom, dolce: true)
+        }
+    }
+
+    func zoom(_ z: CGFloat, dolce: Bool = false) {
+        let v = min(stato.zoomMax, max(stato.zoomMin, z))
+        #if targetEnvironment(simulator)
+        finta.zoom(v)
+        lettura.zoom = v
+        #else
+        motore.zoom(v, dolce: dolce)
+        if !dolce { lettura.zoom = v }
+        #endif
+    }
+
+    func pulisciMessaggio(dopo secondi: Double = 2.4) {
+        let m = messaggio
+        Task {
+            try? await Task.sleep(for: .seconds(secondi))
+            if self.messaggio == m { withAnimation { self.messaggio = nil } }
+        }
+    }
+
+    // MARK: Ritaglio
+
+    /// Zona che finirà nella foto, dentro l'anteprima 3:4.
+    var ritaglio: CGRect { Compositore.pieno(rapporto: formato.rapporto, immagine: 0.75) }
+    /// Rapporto della foto come la vede chi scatta.
+    private func rapportoDritto(_ g: Giro) -> CGFloat { g.orizzontale ? 1 / formato.rapporto : formato.rapporto }
+
+    // MARK: Scansione
+
+    func guarda() {
+        guard !staGuardando else { return }
+        guard let b = elaboratore.fotogramma else {
+            messaggio = "La fotocamera non è ancora pronta."
+            pulisciMessaggio()
+            return
+        }
+        togliRiquadro()
+        disegna = false
+        staGuardando = true
+        let g = livella.giro, r = rapportoDritto(g), becc = livella.beccheggio
+        Task.detached(priority: .userInitiated) {
+            let img = Elaboratore.dritta(b, g)
+            let esito = img.map { Occhio.guarda($0, rapporto: r, beccheggio: becc) }
+            await MainActor.run {
+                self.staGuardando = false
+                guard let esito, let prima = esito.inquadrature.first else {
+                    self.messaggio = "Qui non trovo un'inquadratura. Prova a spostarti."
+                    self.pulisciMessaggio()
+                    return
+                }
+                self.fotogrammaScansione = b
+                self.giroScansione = g
+                self.proposte = esito.inquadrature
+                self.consigli = esito.consigli
+                self.evConsigliato = esito.esposizione
+                self.mira(prima)
+            }
+        }
+    }
+
+    func mira(_ i: Inquadratura) {
+        guard let b = fotogrammaScansione else { return }
+        scelta = i
+        autoFatto = false
+        let r = i.manuale ? i.riquadro : giroScansione.versoAnteprima(i.riquadro)
+        bersaglio = r
+        elaboratore.segui(b, r)
+        valuta(r)
+    }
+
+    /// Riquadro disegnato a mano sull'anteprima (coordinate 0...1); viene portato al rapporto scelto.
+    func miraManuale(_ r: CGRect) {
+        guard let b = elaboratore.fotogramma else { return }
+        let rap = formato.rapporto / 0.75       // larghezza/altezza in coordinate normalizzate
+        var w = max(r.width, r.height * rap), h = w / rap
+        let k = min(1, ritaglio.width / w)
+        w *= k
+        h *= k
+        guard w > 0.08 else { return }
+        let q = CGRect(x: min(1 - w, max(0, r.midX - w / 2)), y: min(1 - h, max(0, r.midY - h / 2)), width: w, height: h)
+        fotogrammaScansione = b
+        giroScansione = livella.giro
+        let i = Inquadratura(riquadro: q, schema: .respiro, punti: 0, manuale: true)
+        proposte = []
+        consigli = []
+        evConsigliato = nil
+        disegna = false
+        mira(i)
+    }
+
+    func togliRiquadro() {
+        elaboratore.lascia()
+        bersaglio = nil
+        scelta = nil
+        proposte = []
+        consigli = []
+        evConsigliato = nil
+        centrato = false
+        allineato = false
+        suggerimento = ""
+        allineatoDa = nil
+        autoFatto = false
+        fotogrammaScansione = nil
+    }
+
+    func applicaEV() {
+        guard let e = evConsigliato else { return }
+        manuali.ev = Float(e)
+        evConsigliato = nil
+        consigli.removeAll { $0.hasPrefix("Scurisci") || $0.hasPrefix("Schiarisci") }
+    }
+
+    private func muovi(_ r: CGRect, _ perso: Int) {
+        guard scelta != nil else { return }
+        if perso > 24 {
+            togliRiquadro()
+            messaggio = "Ho perso il riquadro. Scansiona di nuovo."
+            pulisciMessaggio()
+            return
+        }
+        guard perso == 0 else { return }
+        // Un filo di smorzamento toglie il tremolio senza ritardo visibile.
+        if let b = bersaglio {
+            let k: CGFloat = hypot(r.midX - b.midX, r.midY - b.midY) > 0.02 ? 0.85 : 0.5
+            bersaglio = CGRect(x: b.minX + (r.minX - b.minX) * k, y: b.minY + (r.minY - b.minY) * k,
+                               width: b.width + (r.width - b.width) * k, height: b.height + (r.height - b.height) * k)
+        } else { bersaglio = r }
+        valuta(r)
+    }
+
+    private func valuta(_ r: CGRect) {
+        let c = ritaglio
+        let v = CGVector(dx: (r.midX - c.midX) / c.width, dy: (r.midY - c.midY) / c.height)
+        let s = r.width / c.width
+        let d = hypot(v.dx, v.dy)
+        let eraCentrato = centrato, eraAllineato = allineato
+        centrato = d < (eraCentrato ? 0.065 : 0.045)
+        let zoomMax = lettura.zoom >= stato.zoomMax * 0.98, zoomMin = lettura.zoom <= stato.zoomMin * 1.02
+        allineato = centrato && ((0.93...1.07).contains(s) || (s < 0.93 && zoomMax))
+
+        if allineato { suggerimento = "Scatta" } else if centrato {
+            suggerimento = s < 0.93 ? "Avvicinati" : "Allontanati"
+        } else {
+            let u = livella.giro.versoDritto(v)
+            suggerimento = abs(u.dx) >= abs(u.dy) ? (u.dx > 0 ? "Più a destra" : "Più a sinistra") : (u.dy > 0 ? "Più in basso" : "Più in alto")
+        }
+
+        // Quando il centro è quasi giusto lo zoom si adatta da solo.
+        let zoomAuto = UserDefaults.standard.object(forKey: "zoomAutomatico") as? Bool ?? true
+        if zoomAuto && !(pro && !frontale) && d < 0.17 && !(0.95...1.06).contains(s) && Date().timeIntervalSince(ultimoZoom) > 0.22 {
+            if (s < 0.95 && !zoomMax) || (s > 1.06 && !zoomMin) {
+                ultimoZoom = Date()
+                // Se il centro è ancora un po' fuori si ingrandisce meno, per non perdere il bersaglio.
+                let pieno = lettura.zoom / s
+                let quota = 1 - min(1, max(0, (d - 0.05) / 0.12)) * 0.6
+                zoom(lettura.zoom * pow(pieno / lettura.zoom, quota), dolce: true)
+            }
+        }
+
+        if allineato {
+            if !eraAllineato { allineatoDa = Date(); UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            if UserDefaults.standard.bool(forKey: "scattoAutomatico"), !autoFatto, let da = allineatoDa, Date().timeIntervalSince(da) > 0.45 {
+                autoFatto = true
+                scatta()
+            }
+        } else {
+            allineatoDa = nil
+            if centrato && !eraCentrato { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+        }
+    }
+
+    // MARK: Pose
+
+    private func aggiornaGuida() {
+        elaboratore.guida(guida?.posa, specchio: guida?.specchio ?? false, exif: livella.giro.exif)
+        if guida == nil { somiglianza = nil }
+    }
+
+    private func confrontata(_ v: Double?) {
+        guard guida != nil else { return }
+        guard let v else { somiglianza = nil; return }
+        let prima = somiglianza ?? v
+        let nuovo = prima + (v - prima) * 0.5
+        if nuovo >= 0.82 && prima < 0.82 { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+        somiglianza = nuovo
+    }
+
+    // MARK: Scatto
+
+    func scatta() {
+        guard permesso == .dato, !staScattando else { return }
+        if conto != nil {       // secondo tocco: annulla l'autoscatto
+            compito?.cancel()
+            conto = nil
+            return
+        }
+        guard autoscatto > 0 else { scattaOra(); return }
+        conto = autoscatto
+        compito = Task {
+            for s in stride(from: autoscatto, to: 0, by: -1) {
+                conto = s
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                try? await Task.sleep(for: .seconds(1))
+                if Task.isCancelled { return }
+            }
+            conto = nil
+            scattaOra()
+        }
+    }
+
+    private func scattaOra() {
+        staScattando = true
+        let taglio = livella.giro.versoDritto(ritaglio)
+        let davanti = frontale
+        let finito: @Sendable (FotoScattata) -> Void = { f in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.staScattando = false
+                if f.elaborata == nil && f.grezza == nil {
+                    self.messaggio = "Scatto non riuscito. Riprova."
+                    self.pulisciMessaggio()
+                } else {
+                    self.suFoto?(f, taglio, davanti)
+                }
+            }
+        }
+        let inizio: @Sendable () -> Void = { Task { @MainActor [weak self] in self?.accendiLampo() } }
+        #if targetEnvironment(simulator)
+        inizio()
+        finito(FotoScattata(elaborata: finta.foto(), grezza: nil))
+        #else
+        motore.scatta(flash: flash, specchia: UserDefaults.standard.bool(forKey: "selfieSpecchiato"), inizio: inizio, fine: finito)
+        #endif
+    }
+
+    private func accendiLampo() {
+        lampo = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(90))
+            withAnimation(.easeOut(duration: 0.18)) { lampo = false }
+        }
+    }
+}

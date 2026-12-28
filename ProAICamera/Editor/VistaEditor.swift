@@ -1,0 +1,312 @@
+import SwiftUI
+import CoreImage
+
+enum Scheda: String, CaseIterable, Identifiable {
+    case look, luce, colore, effetti, ritaglio, cornice
+    var id: String { rawValue }
+    var nome: String { ["look": "Look", "luce": "Luce", "colore": "Colore", "effetti": "Effetti", "ritaglio": "Ritaglio", "cornice": "Cornice"][rawValue]! }
+    var simbolo: String {
+        ["look": "film", "luce": "sun.max", "colore": "drop.halffull", "effetti": "sparkle", "ritaglio": "crop", "cornice": "photo.artframe"][rawValue]!
+    }
+}
+
+struct VistaEditor: View {
+    @Environment(Archivio.self) private var archivio
+    @Environment(\.dismiss) private var chiudi
+    @State private var m: ModelloEditor
+    @State private var scheda: Scheda = .look
+    @State private var zoom: CGFloat = 1
+    @State private var zoomPartenza: CGFloat?
+    @State private var sposta: CGSize = .zero
+    @State private var spostaPartenza: CGSize?
+    @State private var messaggio: String?
+    @State private var occupato = false
+    @State private var condividi: FileCondiviso?
+    @State private var chiedeElimina = false
+    @State private var rapporto: RapportoRitaglio = .libero
+    @State private var chiusura = false
+
+    static var appunti: Ricetta?
+
+    init(foto: Foto) { _m = State(initialValue: ModelloEditor(foto)) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            barra
+            area
+            pannello
+                .frame(height: 176)
+                .frame(maxWidth: .infinity)
+            schede
+        }
+        .background(Color.black.ignoresSafeArea())
+        .statusBarHidden()
+        .task { await m.apri() }
+        .onChange(of: scheda) { _, s in
+            m.ritagliando = s == .ritaglio
+            withAnimation(.snappy) { zoom = 1; sposta = .zero }
+        }
+        .sheet(item: $condividi) { f in FoglioCondivisione(file: f.url).presentationDetents([.medium, .large]) }
+        .confirmationDialog("Eliminare questa foto dall'app?", isPresented: $chiedeElimina, titleVisibility: .visible) {
+            Button("Elimina", role: .destructive) {
+                archivio.elimina([m.foto.id])
+                chiudi()
+            }
+        } message: { Text("L'originale e le modifiche non si possono recuperare. Le copie già in Foto restano.") }
+        .onAppear {
+            #if targetEnvironment(simulator)
+            if let s = Prova.valore("scheda").flatMap(Scheda.init(rawValue:)) { scheda = s }
+            #endif
+        }
+    }
+
+    // MARK: Barra in alto
+
+    private var barra: some View {
+        HStack(spacing: 4) {
+            icona("chevron.left", "Chiudi e salva") { esci() }
+            Spacer()
+            icona("arrow.uturn.backward", "Annulla") { m.annulla() }.disabled(!m.puoAnnullare).opacity(m.puoAnnullare ? 1 : 0.35)
+            icona("arrow.uturn.forward", "Ripeti") { m.ripeti() }.disabled(!m.puoRipetere).opacity(m.puoRipetere ? 1 : 0.35)
+            Menu {
+                Button("Copia modifiche", systemImage: "doc.on.doc") { Self.appunti = m.ricetta; avvisa("Modifiche copiate") }
+                Button("Incolla modifiche", systemImage: "doc.on.clipboard") { incolla() }.disabled(Self.appunti == nil)
+                Button("Torna all'originale", systemImage: "arrow.counterclockwise") { m.cambia { $0 = Ricetta() } }
+                Divider()
+                Button("Elimina", systemImage: "trash", role: .destructive) { chiedeElimina = true }
+            } label: { Image(systemName: "ellipsis").font(.system(size: 18, weight: .medium)).foregroundStyle(.white).frame(width: 44, height: 44) }
+                .accessibilityLabel("Altro")
+            Menu {
+                Button("Salva in Foto", systemImage: "square.and.arrow.down") { salvaInFoto() }
+                Button("Condividi", systemImage: "square.and.arrow.up") { condividiFile() }
+            } label: {
+                Group { if occupato { ProgressView().tint(.black) } else { Text("Esporta") } }
+                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(.black)
+                    .frame(width: 84, height: 34).background(.white, in: Capsule()).frame(height: 44)
+            }
+            .disabled(occupato)
+        }
+        .padding(.horizontal, 8)
+        .frame(height: 50)
+    }
+
+    private func icona(_ s: String, _ n: String, _ a: @escaping () -> Void) -> some View {
+        Button(action: a) { Image(systemName: s).font(.system(size: 18, weight: .medium)).foregroundStyle(.white).frame(width: 44, height: 44).contentShape(Rectangle()) }
+            .buttonStyle(.plain).accessibilityLabel(n)
+    }
+
+    // MARK: Immagine
+
+    private var area: some View {
+        GeometryReader { g in
+            ZStack {
+                VistaMetal(immagine: m.resa, zoom: zoom, sposta: sposta, margine: m.ritagliando ? 26 : 6)
+                if m.resa == nil && m.errore == nil { ProgressView().tint(.white) }
+                if let e = m.errore { Text(e).foregroundStyle(.secondary) }
+                if m.ritagliando, m.resa != nil {
+                    RiquadroRitaglio(ritaglio: Binding(get: { m.ricetta.geometria.ritaglio }, set: { m.ricetta.geometria.ritaglio = $0 }),
+                                     immagine: m.dimensione, area: g.size, margine: 26, rapporto: rapporto.valore(m.dimensione)) { m.registra() }
+                }
+                if let messaggio { VStack { Avviso(testo: messaggio); Spacer() }.padding(.top, 12) }
+            }
+            .contentShape(Rectangle())
+            .gesture(MagnifyGesture()
+                .onChanged { v in
+                    guard !m.ritagliando else { return }
+                    if zoomPartenza == nil { zoomPartenza = zoom }
+                    zoom = min(8, max(1, (zoomPartenza ?? 1) * v.magnification))
+                }
+                .onEnded { _ in zoomPartenza = nil; if zoom <= 1.02 { withAnimation(.snappy) { zoom = 1; sposta = .zero } } })
+            .simultaneousGesture(DragGesture(minimumDistance: 6)
+                .onChanged { v in
+                    guard !m.ritagliando, zoom > 1 else { return }
+                    if spostaPartenza == nil { spostaPartenza = sposta }
+                    let p = spostaPartenza ?? .zero
+                    let lx = g.size.width * (zoom - 1) / 2, ly = g.size.height * (zoom - 1) / 2
+                    sposta = CGSize(width: min(lx, max(-lx, p.width + v.translation.width)), height: min(ly, max(-ly, p.height + v.translation.height)))
+                }
+                .onEnded { _ in spostaPartenza = nil })
+            // Tieni premuto per rivedere l'originale.
+            .onLongPressGesture(minimumDuration: 0.18, maximumDistance: 8, perform: { if !m.ritagliando { m.confronto = true } }, onPressingChanged: { giu in if !giu { m.confronto = false } })
+            .accessibilityLabel("Foto in modifica")
+        }
+        .clipped()
+    }
+
+    // MARK: Pannelli
+
+    @ViewBuilder private var pannello: some View {
+        switch scheda {
+        case .look: PannelloLook(m: m)
+        case .luce: PannelloLuce(m: m)
+        case .colore: PannelloColore(m: m)
+        case .effetti: PannelloEffetti(m: m)
+        case .ritaglio: PannelloRitaglio(m: m, rapporto: $rapporto) { avvisa($0) }
+        case .cornice: PannelloCornice(m: m)
+        }
+    }
+
+    private var schede: some View {
+        HStack(spacing: 0) {
+            ForEach(Scheda.allCases) { s in
+                Button { scheda = s } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: s.simbolo).font(.system(size: 18)).frame(height: 22)
+                        Text(s.nome).font(.system(size: 11, weight: .medium))
+                    }
+                    .foregroundStyle(scheda == s ? Tema.ambra : Tema.spento)
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(scheda == s ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 4)
+        .padding(.top, 4)
+    }
+
+    // MARK: Azioni
+
+    private func esci() {
+        guard !chiusura else { return }
+        chiusura = true
+        m.registra()
+        if m.modificata {
+            let f = m.daSalvare()
+            Task { await archivio.aggiorna(f) }
+        }
+        chiudi()
+    }
+
+    private func incolla() {
+        guard let a = Self.appunti else { return }
+        m.cambia { r in
+            let g = r.geometria
+            r = a
+            r.geometria = g
+        }
+    }
+
+    private func avvisa(_ t: String, _ secondi: Double = 1.8) {
+        withAnimation { messaggio = t }
+        Task {
+            try? await Task.sleep(for: .seconds(secondi))
+            if messaggio == t { withAnimation { messaggio = nil } }
+        }
+    }
+
+    private func esporta(_ fai: @escaping (Foto) async throws -> Void) {
+        m.registra()
+        occupato = true
+        let f = m.daSalvare()
+        Task {
+            do { try await fai(f) } catch { avvisa(error.localizedDescription, 4) }
+            occupato = false
+        }
+    }
+    private func salvaInFoto() { esporta { f in try await Esportazione.inFoto(f); avvisa("Salvata in Foto") } }
+    private func condividiFile() { esporta { f in condividi = FileCondiviso(url: try await Esportazione.file(f)) } }
+}
+
+struct FileCondiviso: Identifiable { let id = UUID(); let url: URL }
+
+struct FoglioCondivisione: UIViewControllerRepresentable {
+    var file: URL
+    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [file], applicationActivities: nil) }
+    func updateUIViewController(_ c: UIActivityViewController, context: Context) {}
+}
+
+// MARK: Ritaglio
+
+enum RapportoRitaglio: String, CaseIterable, Identifiable {
+    case libero = "Libero", originale = "Originale", quattro5 = "4:5", tre4 = "3:4", due3 = "2:3", nove16 = "9:16", uno1 = "1:1", sedici9 = "16:9", tre2 = "3:2", quattro3 = "4:3"
+    var id: String { rawValue }
+    /// Larghezza / altezza in pixel; nil = libero.
+    func valore(_ d: CGSize) -> CGFloat? {
+        switch self {
+        case .libero: return nil
+        case .originale: return d.width / max(1, d.height)
+        case .quattro5: return 4 / 5.0
+        case .tre4: return 3 / 4.0
+        case .due3: return 2 / 3.0
+        case .nove16: return 9 / 16.0
+        case .uno1: return 1
+        case .sedici9: return 16 / 9.0
+        case .tre2: return 3 / 2.0
+        case .quattro3: return 4 / 3.0
+        }
+    }
+}
+
+struct RiquadroRitaglio: View {
+    @Binding var ritaglio: CGRect
+    var immagine: CGSize
+    var area: CGSize
+    var margine: CGFloat
+    var rapporto: CGFloat?
+    var fine: () -> Void
+    @State private var partenza: CGRect?
+
+    private var foto: CGRect {
+        let k = min((area.width - 2 * margine) / immagine.width, (area.height - 2 * margine) / immagine.height)
+        let w = immagine.width * k, h = immagine.height * k
+        return CGRect(x: (area.width - w) / 2, y: (area.height - h) / 2, width: w, height: h)
+    }
+
+    var body: some View {
+        let f = foto
+        let r = CGRect(x: f.minX + ritaglio.minX * f.width, y: f.minY + ritaglio.minY * f.height, width: ritaglio.width * f.width, height: ritaglio.height * f.height)
+        ZStack(alignment: .topLeading) {
+            Path { p in p.addRect(CGRect(origin: .zero, size: area)); p.addRect(r) }
+                .fill(Color.black.opacity(0.6), style: FillStyle(eoFill: true)).allowsHitTesting(false)
+            Path { p in
+                for t in [1 / 3.0, 2 / 3.0] as [CGFloat] {
+                    p.move(to: CGPoint(x: r.minX + r.width * t, y: r.minY)); p.addLine(to: CGPoint(x: r.minX + r.width * t, y: r.maxY))
+                    p.move(to: CGPoint(x: r.minX, y: r.minY + r.height * t)); p.addLine(to: CGPoint(x: r.maxX, y: r.minY + r.height * t))
+                }
+            }.stroke(.white.opacity(0.35), lineWidth: 0.6).allowsHitTesting(false)
+            Rectangle().strokeBorder(.white.opacity(0.7), lineWidth: 1).frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY).allowsHitTesting(false)
+            Angoli(braccio: 24).stroke(.white, style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round)).frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY).allowsHitTesting(false)
+            // Sposta
+            Color.clear.contentShape(Rectangle()).frame(width: max(1, r.width - 44), height: max(1, r.height - 44)).offset(x: r.minX + 22, y: r.minY + 22)
+                .gesture(DragGesture().onChanged { v in
+                    let p = partenza ?? ritaglio
+                    partenza = p
+                    ritaglio.origin.x = min(1 - p.width, max(0, p.minX + v.translation.width / f.width))
+                    ritaglio.origin.y = min(1 - p.height, max(0, p.minY + v.translation.height / f.height))
+                }.onEnded { _ in partenza = nil; fine() })
+            // Angoli e lati
+            ForEach(Array(maniglie.enumerated()), id: \.offset) { _, m in
+                Color.clear.contentShape(Rectangle())
+                    .frame(width: m.0 == 0 ? max(20, r.width - 88) : 44, height: m.1 == 0 ? max(20, r.height - 88) : 44)
+                    .position(x: r.midX + CGFloat(m.0) * r.width / 2, y: r.midY + CGFloat(m.1) * r.height / 2)
+                    .gesture(DragGesture().onChanged { v in tira(m.0, m.1, v.translation, f) }.onEnded { _ in partenza = nil; fine() })
+            }
+        }
+        .frame(width: area.width, height: area.height, alignment: .topLeading)
+    }
+
+    private var maniglie: [(Int, Int)] { rapporto == nil ? [(0, -1), (0, 1), (-1, 0), (1, 0), (-1, -1), (1, -1), (-1, 1), (1, 1)] : [(-1, -1), (1, -1), (-1, 1), (1, 1)] }
+
+    private func tira(_ sx: Int, _ sy: Int, _ t: CGSize, _ f: CGRect) {
+        let p = partenza ?? ritaglio
+        if partenza == nil { partenza = p }
+        let minimo: CGFloat = 0.08
+        var x0 = p.minX, x1 = p.maxX, y0 = p.minY, y1 = p.maxY
+        let dx = t.width / f.width, dy = t.height / f.height
+        if sx < 0 { x0 = min(x1 - minimo, max(0, x0 + dx)) } else if sx > 0 { x1 = max(x0 + minimo, min(1, x1 + dx)) }
+        if sy < 0 { y0 = min(y1 - minimo, max(0, y0 + dy)) } else if sy > 0 { y1 = max(y0 + minimo, min(1, y1 + dy)) }
+        if let rapporto {
+            // Con il rapporto bloccato comanda il lato che si è mosso di più, senza uscire dalla foto.
+            let q = rapporto * immagine.height / immagine.width
+            var w = max(x1 - x0, (y1 - y0) * q)
+            let maxW = min(sx < 0 ? p.maxX : 1 - p.minX, (sy < 0 ? p.maxY : 1 - p.minY) * q)
+            w = min(maxW, max(minimo, w))
+            let h = w / q
+            if sx < 0 { x0 = p.maxX - w; x1 = p.maxX } else { x0 = p.minX; x1 = p.minX + w }
+            if sy < 0 { y0 = p.maxY - h; y1 = p.maxY } else { y0 = p.minY; y1 = p.minY + h }
+        }
+        ritaglio = CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+    }
+}

@@ -91,20 +91,26 @@ enum ConfrontoPosa {
 
     private static func angoli(_ o: VNHumanBodyPoseObservation, larghezza: CGFloat, altezza: CGFloat) -> (Angoli, CGFloat)? {
         guard let p = try? o.recognizedPoints(.all) else { return nil }
-        func q(_ n: VNHumanBodyPoseObservation.JointName) -> CGPoint? {
-            guard let v = p[n], v.confidence > 0.25 else { return nil }
-            return CGPoint(x: v.location.x * larghezza, y: v.location.y * altezza)
+        let nomi: [(String, VNHumanBodyPoseObservation.JointName)] = [
+            ("collo", .neck), ("sS", .leftShoulder), ("sG", .leftElbow), ("sP", .leftWrist), ("sA", .leftHip), ("sK", .leftKnee), ("sC", .leftAnkle),
+            ("dS", .rightShoulder), ("dG", .rightElbow), ("dP", .rightWrist), ("dA", .rightHip), ("dK", .rightKnee), ("dC", .rightAnkle),
+        ]
+        var q: [String: CGPoint] = [:]
+        for (k, n) in nomi {
+            if let v = p[n], v.confidence > 0.25 { q[k] = CGPoint(x: v.location.x * larghezza, y: v.location.y * altezza) }
         }
-        guard let ls = q(.leftShoulder) ?? q(.neck), let rs = q(.rightShoulder) ?? q(.neck) else { return nil }
+        return angoli(q)
+    }
+
+    /// Punti con y verso l'alto; "s" e "d" sono sinistra e destra della persona.
+    static func angoli(_ q: [String: CGPoint]) -> (Angoli, CGFloat)? {
+        guard let ls = q["sS"] ?? q["collo"], let rs = q["dS"] ?? q["collo"] else { return nil }
         // "a" è il lato che chi guarda vede a sinistra.
         let destroASinistra = rs.x <= ls.x
-        typealias N = VNHumanBodyPoseObservation.JointName
-        let sinistro: [N] = [.leftShoulder, .leftElbow, .leftWrist, .leftHip, .leftKnee, .leftAnkle]
-        let destro: [N] = [.rightShoulder, .rightElbow, .rightWrist, .rightHip, .rightKnee, .rightAnkle]
         var a: Angoli = [:]
-        for (lato, nomi) in [("a", destroASinistra ? destro : sinistro), ("b", destroASinistra ? sinistro : destro)] {
-            for (k, i, j) in [("U", 0, 1), ("F", 1, 2), ("T", 3, 4), ("S", 4, 5)] {
-                if let da = q(nomi[i]), let al = q(nomi[j]) { a[lato + k] = atan2(al.x - da.x, -(al.y - da.y)) * 180 / .pi }
+        for (lato, chi) in [("a", destroASinistra ? "d" : "s"), ("b", destroASinistra ? "s" : "d")] {
+            for (k, i, j) in [("U", "S", "G"), ("F", "G", "P"), ("T", "A", "K"), ("S", "K", "C")] {
+                if let da = q[chi + i], let al = q[chi + j] { a[lato + k] = Double(atan2(al.x - da.x, -(al.y - da.y))) * 180 / .pi }
             }
         }
         return a.count >= 2 ? (a, (ls.x + rs.x) / 2) : nil
