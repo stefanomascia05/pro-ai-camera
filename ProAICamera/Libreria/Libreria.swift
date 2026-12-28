@@ -63,12 +63,12 @@ struct Libreria: View {
     /// All'apertura la barra può arrivare dopo la griglia e coprirne la prima fila: finché non scorri tu, resta in cima.
     private var grigliaFerma: some View {
         griglia
-            .overlay { if nessuna { vuota } }
             .scrollPosition($posizione)
             .onScrollPhaseChange { _, f in if f != .idle { scorsa = true } }
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
                 if !scorsa && y > 0.5 { posizione.scrollTo(edge: .top) }
             }
+            .overlay { if nessuna { vuota } }      // per ultima: anche lei contiene uno scorrimento
     }
 
     private var griglia: some View {
