@@ -30,8 +30,11 @@ struct Radice: View {
     var body: some View {
         VistaFotocamera { libreria = true }
             .statusBarHidden()
-            .fullScreenCover(isPresented: $libreria, onDismiss: { Task { await cam.accendi() } }) { Libreria() }
-            .onChange(of: libreria) { _, aperta in if aperta { cam.spegni() } }
+            .fullScreenCover(isPresented: $libreria, onDismiss: {
+                cam.coperta = false
+                Task { await cam.accendi() }
+            }) { Libreria() }
+            .onChange(of: libreria) { _, aperta in if aperta { cam.coperta = true; cam.spegni() } }
             .onAppear {
                 cam.suFoto = { f, formato in ricevi(f, formato) }
                 #if targetEnvironment(simulator)

@@ -112,7 +112,11 @@ final class Fotocamera {
 
     // MARK: Avvio
 
+    /// Vero mentre la libreria copre il mirino: la fotocamera resta spenta.
+    @ObservationIgnored var coperta = false
+
     func accendi() async {
+        guard !coperta else { return }
         #if targetEnvironment(simulator)
         permesso = .dato
         stato = FotocameraFinta.stato

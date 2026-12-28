@@ -79,6 +79,10 @@ final class MotoreFotocamera: NSObject, @unchecked Sendable, AVCaptureVideoDataO
             guard let self else { return }
             self.coda.async { if self.attiva && !self.sessione.isRunning { self.sessione.startRunning() } }
         }
+        // Dopo un tocco il fuoco resta bloccato; quando la scena cambia torna automatico.
+        NotificationCenter.default.addObserver(forName: AVCaptureDevice.subjectAreaDidChangeNotification, object: nil, queue: nil) { [weak self] _ in
+            self?.coda.async { self?.tornaAutomatico() }
+        }
     }
 
     // MARK: Accensione
@@ -260,6 +264,21 @@ final class MotoreFotocamera: NSObject, @unchecked Sendable, AVCaptureVideoDataO
             d.isSubjectAreaChangeMonitoringEnabled = true
             d.unlockForConfiguration()
         }
+    }
+
+    private func tornaAutomatico() {
+        guard let d = dispositivo, (try? d.lockForConfiguration()) != nil else { return }
+        let centro = CGPoint(x: 0.5, y: 0.5)
+        if manuali.fuoco == nil, d.isFocusModeSupported(.continuousAutoFocus) {
+            if d.isFocusPointOfInterestSupported { d.focusPointOfInterest = centro }
+            d.focusMode = .continuousAutoFocus
+        }
+        if manuali.iso == nil, manuali.tempo == nil, d.isExposureModeSupported(.continuousAutoExposure) {
+            if d.isExposurePointOfInterestSupported { d.exposurePointOfInterest = centro }
+            d.exposureMode = .continuousAutoExposure
+        }
+        d.isSubjectAreaChangeMonitoringEnabled = false
+        d.unlockForConfiguration()
     }
 
     func imposta(_ m: ImpostazioniManuali) {
