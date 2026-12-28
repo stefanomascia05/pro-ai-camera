@@ -42,7 +42,7 @@ struct VistaEditor: View {
         .background(Color.black.ignoresSafeArea())
         .statusBarHidden()
         .task { await m.apri() }
-        .onChange(of: m.statoRAW) { _, s in if s == .fallito { avvisa("Questo RAW non si apre: uso la versione dell'iPhone", 4) } }
+        .onChange(of: m.statoRAW) { _, s in if s == .fallito { avvisa("Il RAW non si apre: uso la versione dell'iPhone. (\(Negativo.diagnosi))", 8) } }
         .onChange(of: scheda) { _, s in
             m.ritagliando = s == .ritaglio
             withAnimation(.snappy) { zoom = 1; sposta = .zero }

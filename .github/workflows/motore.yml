@@ -25,6 +25,7 @@ jobs:
           mkdir raw
           # Foto dalla Stazione Spaziale (NASA, pubblico dominio), dalle prove di rawpy.
           curl -fsSL --retry 3 -o raw/iss.NEF https://raw.githubusercontent.com/letmaik/rawpy/main/test/iss030e122639.NEF
+          curl -fsSL --retry 3 -o raw/tabella.dng https://raw.githubusercontent.com/syoyo/tinydng/master/colorchart.dng || true
           python3 -m venv v && v/bin/pip install -q rawpy numpy tifffile
           v/bin/python tools/prova/crea_dng.py raw/iss.NEF raw || true
           ls -la raw

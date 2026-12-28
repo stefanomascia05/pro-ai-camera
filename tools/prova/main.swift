@@ -88,8 +88,17 @@ if CommandLine.arguments.count > 4 {
         let u = URL(fileURLWithPath: cart + "/" + n)
         guard let f = CIRAWFilter(imageURL: u) else { print("RAW", n, "CIRAWFilter nil"); continue }
         print("RAW", n, "nativa", f.nativeSize, "uscita", f.outputImage?.extent ?? .null, "orientamento", f.orientation.rawValue, "boost", f.boostAmount, "tono locale", f.isLocalToneMapSupported, f.localToneMapAmount, "EDR", f.extendedDynamicRangeAmount, "esposizione base", f.baselineExposure)
+        if let d = try? Data(contentsOf: u) {
+            for h in ["com.adobe.raw-image", "public.camera-raw-image"] { print("   dati", h, CIRAWFilter(imageData: d, identifierHint: h)?.nativeSize ?? .zero) }
+        }
+        if let src = CGImageSourceCreateWithURL(u as CFURL, nil) {
+            let i = CGImageSourceCreateImageAtIndex(src, 0, nil)
+            print("   ImageIO tipo", CGImageSourceGetType(src) ?? "?" as CFString, "immagini", CGImageSourceGetCount(src), "prima", i?.width ?? 0, i?.height ?? 0, "bit", i?.bitsPerComponent ?? 0)
+        }
+        for v in CIRAWFilter(imageURL: u)?.supportedDecoderVersions ?? [] { print("   decoder", v.rawValue, terminator: " ") }
+        print("")
         let t0 = Date()
-        guard let s = Negativo.apri(u, latoMax: 1600) else { print("   Negativo nil"); continue }
+        guard let s = Negativo.apri(u, latoMax: 1600) else { print("   Negativo nil:", Negativo.diagnosi); continue }
         print("   aperto", s.immagine.extent, "tetto", s.tetto, "media", motore.misura(s.immagine).media, String(format: "%.0f ms", Date().timeIntervalSince(t0) * 1000))
         var celle: [(String, CIImage)] = []
         for l in Look.tutti {
