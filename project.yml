@@ -6,8 +6,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.2.1"
-    CURRENT_PROJECT_VERSION: "4"
+    MARKETING_VERSION: "1.3"
+    CURRENT_PROJECT_VERSION: "5"
     CODE_SIGNING_ALLOWED: NO
     CODE_SIGNING_REQUIRED: NO
     CODE_SIGN_IDENTITY: ""
@@ -44,3 +44,29 @@ targets:
         NSCameraUsageDescription: Pro AI Camera usa la fotocamera per inquadrare, suggerirti lo scatto e fotografare.
         NSPhotoLibraryAddUsageDescription: Pro AI Camera salva in Foto gli scatti e le modifiche che esporti.
         NSMotionUsageDescription: Pro AI Camera usa i sensori di movimento per la livella.
+  ProveUI:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - tools/prove-ui
+    dependencies:
+      - target: ProAICamera
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.stefanomascia.proaicamera.prove
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: ProAICamera
+schemes:
+  ProAICamera:
+    build:
+      targets:
+        ProAICamera: all
+        ProveUI: [test]
+    run:
+      config: Release
+    test:
+      config: Release
+      targets:
+        - ProveUI
+    archive:
+      config: Release

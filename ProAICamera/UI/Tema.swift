@@ -1,27 +1,48 @@
 import SwiftUI
 
-// Il linguaggio visivo viene dai mirini: linee bianche sottili, numeri incisi come sugli obiettivi (DIN)
-// e LED per dire "quasi" (ambra) e "ci sei" (verde). Tutto il resto resta neutro per non sporcare la foto.
+// Interfaccia di sistema: caratteri SF, giallo e verde di iOS, vetro per i comandi che stanno sopra la foto.
+// L'unico elemento proprio dell'app è il mirino: cornicetta, punto e anello.
 enum Tema {
-    static let ambra = Color(red: 1.0, green: 0.70, blue: 0.14)
-    static let verde = Color(red: 0.33, green: 0.90, blue: 0.55)
-    static let linea = Color.white.opacity(0.92)
-    static let spento = Color.white.opacity(0.55)
-    static let pannello = Color(white: 0.105)
+    static let accento = Color(uiColor: .systemYellow)
+    static let verde = Color(uiColor: .systemGreen)
+    static let spento = Color.white.opacity(0.6)
+    static let riempimento = Color.white.opacity(0.12)
 }
 
 extension Font {
-    static func din(_ corpo: CGFloat) -> Font { .custom("DINAlternate-Bold", fixedSize: corpo) }
+    /// Numeri che non ballano mentre cambiano.
+    static func numeri(_ corpo: CGFloat) -> Font { .system(size: corpo, weight: .semibold).monospacedDigit() }
 }
 
 extension View {
-    /// Vetro su iOS 26, materiale scuro su iOS 18.
+    /// Liquid Glass su iOS 26, materiale scuro su iOS 18.
     @ViewBuilder func vetro<S: Shape>(in forma: S, attivo: Bool = false, tocco: Bool = true) -> some View {
         if #available(iOS 26.0, *) {
-            self.glassEffect(attivo ? .regular.tint(Tema.ambra).interactive(tocco) : .regular.interactive(tocco), in: forma)
+            self.glassEffect(attivo ? .regular.tint(Tema.accento).interactive(tocco) : .regular.interactive(tocco), in: forma)
         } else {
-            self.background(forma.fill(attivo ? AnyShapeStyle(Tema.ambra) : AnyShapeStyle(.ultraThinMaterial)))
+            self.background(forma.fill(attivo ? AnyShapeStyle(Tema.accento) : AnyShapeStyle(.ultraThinMaterial)))
         }
+    }
+}
+
+/// Elementi di vetro vicini si fondono tra loro come nelle barre di sistema.
+struct GruppoVetro<C: View>: View {
+    var spazio: CGFloat = 10
+    @ViewBuilder var contenuto: () -> C
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: spazio) { contenuto() }
+        } else {
+            contenuto()
+        }
+    }
+}
+
+/// Si abbassa appena sotto il dito.
+struct Premibile: ButtonStyle {
+    var scala: CGFloat = 0.92
+    func makeBody(configuration c: Configuration) -> some View {
+        c.label.scaleEffect(c.isPressed ? scala : 1).animation(.snappy(duration: 0.18), value: c.isPressed)
     }
 }
 
@@ -36,8 +57,9 @@ struct PulsanteTondo: View {
     var body: some View {
         Button(action: azione) {
             Image(systemName: simbolo)
-                .font(.system(size: lato * 0.39, weight: .medium))
+                .font(.system(size: lato * 0.40, weight: .medium))
                 .foregroundStyle(attivo ? Color.black : Color.white)
+                .contentTransition(.symbolEffect(.replace))
                 .rotationEffect(giro)
                 .frame(width: lato, height: lato)
                 .contentShape(Circle())
@@ -49,7 +71,36 @@ struct PulsanteTondo: View {
     }
 }
 
-/// La ghiera: un righello che si trascina come l'anello di un obiettivo. È l'unico controllo per tutti i valori numerici.
+/// Scelta tra poche voci con la pastiglia che scorre, in una capsula di vetro.
+struct Segmenti<T: Hashable>: View {
+    var voci: [(valore: T, nome: String)]
+    @Binding var scelta: T
+    @Namespace private var spazio
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(voci, id: \.valore) { v in
+                let accesa = v.valore == scelta
+                Button { scelta = v.valore } label: {
+                    Text(v.nome)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(accesa ? Tema.accento : .white)
+                        .padding(.horizontal, 17)
+                        .frame(height: 40)
+                        .background { if accesa { Capsule().fill(.white.opacity(0.16)).matchedGeometryEffect(id: "pastiglia", in: spazio) } }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(accesa ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .vetro(in: Capsule())
+        .animation(.snappy(duration: 0.28), value: scelta)
+    }
+}
+
+/// Il righello che si trascina, come quello per raddrizzare in Foto. Vale per tutti i valori numerici.
 struct Ghiera: View {
     @Binding var valore: Double
     var intervallo: ClosedRange<Double>
@@ -58,19 +109,21 @@ struct Ghiera: View {
     var ognuno: Int = 5                         // una tacca lunga ogni N
     var etichetta: String
     var testo: (Double) -> String
+    var mostraValore = true
     var fine: () -> Void = {}
 
     @State private var partenza: Double?
-    private let punti: CGFloat = 9
+    private let punti: CGFloat = 8
 
     var body: some View {
-        VStack(spacing: 6) {
-            Text(testo(valore))
-                .font(.din(20))
-                .monospacedDigit()
-                .foregroundStyle(neutro(valore) ? Color.white : Tema.ambra)
-                .contentTransition(.numericText())
-                .onTapGesture(count: 2) { azzera() }
+        VStack(spacing: 4) {
+            if mostraValore {
+                Text(testo(valore))
+                    .font(.numeri(17))
+                    .foregroundStyle(neutro(valore) ? Color.white : Tema.accento)
+                    .contentTransition(.numericText())
+                    .onTapGesture(count: 2) { azzera() }
+            }
             Canvas { c, area in
                 let meta = area.width / 2
                 let n0 = Int((intervallo.lowerBound / passo).rounded()), n1 = Int((intervallo.upperBound / passo).rounded())
@@ -80,18 +133,15 @@ struct Ghiera: View {
                     guard x > -2, x < area.width + 2 else { continue }
                     let lunga = i % ognuno == 0
                     let nullo = base != nil && neutro(Double(i) * passo)
-                    let h: CGFloat = nullo ? 20 : (lunga ? 15 : 9)
                     let sfuma = 1 - pow(abs(x - meta) / meta, 2)
-                    var p = Path()
-                    p.move(to: CGPoint(x: x, y: area.height / 2 - h / 2))
-                    p.addLine(to: CGPoint(x: x, y: area.height / 2 + h / 2))
-                    c.stroke(p, with: .color(.white.opacity((nullo ? 1 : lunga ? 0.7 : 0.35) * sfuma)), lineWidth: nullo ? 2 : 1)
+                    let h: CGFloat = 12
+                    let r = CGRect(x: x - 0.5, y: area.height / 2 - h / 2, width: 1, height: h)
+                    c.fill(Path(roundedRect: r, cornerRadius: 0.5), with: .color(.white.opacity((lunga ? 0.95 : 0.38) * sfuma)))
+                    if nullo { c.fill(Path(ellipseIn: CGRect(x: x - 2.5, y: 0, width: 5, height: 5)), with: .color(.white.opacity(sfuma))) }
                 }
-                var m = Path()
-                m.addRoundedRect(in: CGRect(x: meta - 1.25, y: area.height / 2 - 14, width: 2.5, height: 28), cornerSize: CGSize(width: 1.25, height: 1.25))
-                c.fill(m, with: .color(Tema.ambra))
+                c.fill(Path(roundedRect: CGRect(x: meta - 1, y: area.height / 2 - 11, width: 2, height: 22), cornerRadius: 1), with: .color(Tema.accento))
             }
-            .frame(height: 30)
+            .frame(height: 32)
         }
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())
@@ -108,12 +158,13 @@ struct Ghiera: View {
                 }
                 .onEnded { _ in partenza = nil; fine() }
         )
-        .sensoryFeedback(trigger: valore) { vecchio, nuovo in
+        .sensoryFeedback(trigger: valore) { _, nuovo in
             base != nil && neutro(nuovo) ? .impact(weight: .medium) : .selection
         }
         .accessibilityElement()
         .accessibilityLabel(etichetta)
         .accessibilityValue(testo(valore))
+        .accessibilityIdentifier("ghiera")
         .accessibilityAdjustableAction { d in
             let s = d == .increment ? passo : -passo
             valore = min(intervallo.upperBound, max(intervallo.lowerBound, valore + s))
@@ -130,15 +181,17 @@ struct Ghiera: View {
     }
 }
 
-/// Angoli di un riquadro, come le cornicette luminose dei mirini a telemetro.
+/// Angoli arrotondati di un riquadro.
 struct Angoli: Shape {
     var braccio: CGFloat = 22
+    var raggio: CGFloat = 0
     func path(in r: CGRect) -> Path {
-        let b = min(braccio, min(r.width, r.height) * 0.3)
+        let b = min(braccio, min(r.width, r.height) * 0.3), k = min(raggio, b)
         var p = Path()
         for (x, y, dx, dy) in [(r.minX, r.minY, 1.0, 1.0), (r.maxX, r.minY, -1.0, 1.0), (r.maxX, r.maxY, -1.0, -1.0), (r.minX, r.maxY, 1.0, -1.0)] {
             p.move(to: CGPoint(x: x + b * dx, y: y))
-            p.addLine(to: CGPoint(x: x, y: y))
+            p.addLine(to: CGPoint(x: x + k * dx, y: y))
+            p.addQuadCurve(to: CGPoint(x: x, y: y + k * dy), control: CGPoint(x: x, y: y))
             p.addLine(to: CGPoint(x: x, y: y + b * dy))
         }
         return p
@@ -149,12 +202,13 @@ struct Avviso: View {
     var testo: String
     var body: some View {
         Text(testo)
-            .font(.system(size: 14, weight: .medium))
+            .font(.system(size: 15, weight: .medium))
             .foregroundStyle(.white)
             .multilineTextAlignment(.center)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(Color.black.opacity(0.72), in: Capsule())
-            .transition(.opacity)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 11)
+            .vetro(in: RoundedRectangle(cornerRadius: 22, style: .continuous), tocco: false)
+            .padding(.horizontal, 20)
+            .transition(.scale(scale: 0.9).combined(with: .opacity))
     }
 }

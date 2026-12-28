@@ -3,29 +3,31 @@ import SwiftUI
 /// Valori manuali: tocchi il parametro, giri la ghiera. "Auto" lo restituisce alla fotocamera.
 struct PannelloPro: View {
     @Environment(Fotocamera.self) private var cam
+    @Namespace private var spazio
 
     var body: some View {
-        VStack(spacing: 10) {
-            if !cam.istogramma.isEmpty { Istogramma(valori: cam.istogramma).frame(width: 110, height: 30) }
-            ghiera.frame(height: 62)
+        VStack(spacing: 6) {
             HStack(spacing: 0) {
                 ForEach(ParametroPro.allCases) { p in
-                    Button { cam.parametro = p } label: {
-                        VStack(spacing: 2) {
-                            Text(nome(p)).font(.system(size: 11)).foregroundStyle(cam.parametro == p ? Tema.ambra : Tema.spento)
-                            Text(valore(p)).font(.din(14)).monospacedDigit().foregroundStyle(manuale(p) ? Tema.ambra : .white).lineLimit(1).minimumScaleFactor(0.7)
+                    let scelto = cam.parametro == p
+                    Button { withAnimation(.snappy(duration: 0.22)) { cam.parametro = p } } label: {
+                        VStack(spacing: 1) {
+                            Text(nome(p)).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(scelto ? 1 : 0.65))
+                            Text(valore(p)).font(.numeri(14)).foregroundStyle(manuale(p) ? Tema.accento : .white).lineLimit(1).minimumScaleFactor(0.7)
                         }
                         .frame(maxWidth: .infinity, minHeight: 44)
+                        .background { if scelto { RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white.opacity(0.16)).matchedGeometryEffect(id: "p", in: spazio) } }
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(nome(p)) \(valore(p))")
+                    .accessibilityAddTraits(scelto ? .isSelected : [])
                 }
             }
+            ghiera.frame(height: 54)
         }
-        .padding(.top, 10)
-        .padding(.bottom, 6)
-        .background(LinearGradient(colors: [.clear, .black.opacity(0.62), .black.opacity(0.8)], startPoint: .top, endPoint: .bottom))
+        .padding(8)
+        .vetro(in: RoundedRectangle(cornerRadius: 26, style: .continuous), tocco: false)
     }
 
     private func nome(_ p: ParametroPro) -> String {
@@ -101,14 +103,14 @@ struct PannelloPro: View {
             c()
             Button(action: torna) {
                 Text("Auto").font(.system(size: 13, weight: .semibold)).foregroundStyle(automatico ? .black : .white)
-                    .frame(width: 54, height: 32)
-                    .background(automatico ? AnyShapeStyle(Tema.ambra) : AnyShapeStyle(.white.opacity(0.16)), in: Capsule())
+                    .frame(width: 56, height: 34)
+                    .background(automatico ? AnyShapeStyle(Tema.accento) : AnyShapeStyle(.white.opacity(0.16)), in: Capsule())
                     .frame(height: 44)
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(automatico ? .isSelected : [])
         }
-        .padding(.trailing, 12)
+        .padding(.trailing, 4)
     }
 }
 

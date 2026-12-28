@@ -6,7 +6,7 @@ enum Scheda: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var nome: String { ["look": "Look", "luce": "Luce", "colore": "Colore", "effetti": "Effetti", "ritaglio": "Ritaglio", "cornice": "Cornice"][rawValue]! }
     var simbolo: String {
-        ["look": "film", "luce": "sun.max", "colore": "drop.halffull", "effetti": "sparkle", "ritaglio": "crop", "cornice": "photo.artframe"][rawValue]!
+        ["look": "camera.filters", "luce": "sun.max", "colore": "paintpalette", "effetti": "sparkles", "ritaglio": "crop.rotate", "cornice": "photo.artframe"][rawValue]!
     }
 }
 
@@ -23,6 +23,8 @@ struct VistaEditor: View {
     @State private var occupato = false
     @State private var condividi: FileCondiviso?
     @State private var chiedeElimina = false
+    @State private var chiedeSalva = false
+    @Namespace private var spazio
     @State private var rapporto: RapportoRitaglio = .libero
     @State private var chiusura = false
 
@@ -35,7 +37,7 @@ struct VistaEditor: View {
             barra
             area
             pannello
-                .frame(height: 176)
+                .frame(height: 172)
                 .frame(maxWidth: .infinity)
             schede
         }
@@ -54,6 +56,11 @@ struct VistaEditor: View {
                 chiudi()
             }
         } message: { Text("L'originale e le modifiche non si possono recuperare. Le copie già in Foto restano.") }
+        .confirmationDialog("Vuoi salvare le modifiche?", isPresented: $chiedeSalva, titleVisibility: .visible) {
+            Button("Salva modifiche") { esci() }
+            Button("Elimina modifiche", role: .destructive) { chiudi() }
+            Button("Continua a modificare", role: .cancel) {}
+        }
         .onAppear {
             #if targetEnvironment(simulator)
             if let s = Prova.valore("scheda").flatMap(Scheda.init(rawValue:)) { scheda = s }
@@ -64,54 +71,74 @@ struct VistaEditor: View {
     // MARK: Barra in alto
 
     private var barra: some View {
-        HStack(spacing: 4) {
-            icona("chevron.left", "Chiudi e salva") { esci() }
-            if m.statoRAW != .assente { sorgenteRAW }
-            Spacer()
-            icona("arrow.uturn.backward", "Annulla") { m.annulla() }.disabled(!m.puoAnnullare).opacity(m.puoAnnullare ? 1 : 0.35)
-            icona("arrow.uturn.forward", "Ripeti") { m.ripeti() }.disabled(!m.puoRipetere).opacity(m.puoRipetere ? 1 : 0.35)
-            Menu {
-                Button("Copia modifiche", systemImage: "doc.on.doc") { Self.appunti = m.ricetta; avvisa("Modifiche copiate") }
-                Button("Incolla modifiche", systemImage: "doc.on.clipboard") { incolla() }.disabled(Self.appunti == nil)
-                Button("Torna all'originale", systemImage: "arrow.counterclockwise") { m.cambia { $0 = Ricetta() } }
-                Divider()
-                Button("Elimina", systemImage: "trash", role: .destructive) { chiedeElimina = true }
-            } label: { Image(systemName: "ellipsis").font(.system(size: 18, weight: .medium)).foregroundStyle(.white).frame(width: 44, height: 44) }
-                .accessibilityLabel("Altro")
-            Menu {
-                Button("Salva in Foto", systemImage: "square.and.arrow.down") { salvaInFoto() }
-                Button("Condividi", systemImage: "square.and.arrow.up") { condividiFile() }
-            } label: {
-                Group { if occupato { ProgressView().tint(.black) } else { Text("Esporta") } }
-                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(.black)
-                    .frame(width: 84, height: 34).background(.white, in: Capsule()).frame(height: 44)
+        GruppoVetro {
+            HStack(spacing: 10) {
+                PulsanteTondo(simbolo: "xmark", nome: "Chiudi") {
+                    m.registra()
+                    if m.modificata { chiedeSalva = true } else { chiudi() }
+                }
+                HStack(spacing: 0) {
+                    icona("arrow.uturn.backward", "Annulla", attiva: m.puoAnnullare) { m.annulla() }
+                    icona("arrow.uturn.forward", "Ripeti", attiva: m.puoRipetere) { m.ripeti() }
+                }
+                .padding(.horizontal, 3)
+                .vetro(in: Capsule())
+                Spacer()
+                HStack(spacing: 0) {
+                    Menu {
+                        Button("Salva in Foto", systemImage: "square.and.arrow.down") { salvaInFoto() }
+                        Button("Condividi", systemImage: "square.and.arrow.up") { condividiFile() }
+                    } label: {
+                        Group { if occupato { ProgressView().tint(.white) } else { Image(systemName: "square.and.arrow.up").offset(y: -1) } }
+                            .font(.system(size: 17, weight: .medium)).foregroundStyle(.white).frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .disabled(occupato)
+                    .accessibilityLabel("Esporta")
+                    Menu {
+                        Button("Copia modifiche", systemImage: "doc.on.doc") { Self.appunti = m.ricetta; avvisa("Modifiche copiate") }
+                        Button("Incolla modifiche", systemImage: "doc.on.clipboard") { incolla() }.disabled(Self.appunti == nil)
+                        Button("Torna all'originale", systemImage: "arrow.counterclockwise") { m.cambia { $0 = Ricetta() } }
+                        Divider()
+                        Button("Elimina foto", systemImage: "trash", role: .destructive) { chiedeElimina = true }
+                    } label: {
+                        Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(.white).frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Altro")
+                }
+                .padding(.horizontal, 3)
+                .vetro(in: Capsule())
+                PulsanteTondo(simbolo: "checkmark", nome: "Salva e chiudi", attivo: true) { esci() }
             }
-            .disabled(occupato)
         }
-        .padding(.horizontal, 8)
-        .frame(height: 50)
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .frame(height: 56)
+    }
+
+    private func icona(_ s: String, _ n: String, attiva: Bool, _ a: @escaping () -> Void) -> some View {
+        Button(action: a) {
+            Image(systemName: s).font(.system(size: 16, weight: .medium)).foregroundStyle(.white.opacity(attiva ? 1 : 0.3)).frame(width: 42, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(!attiva).accessibilityLabel(n)
     }
 
     /// Dice su quali dati stai lavorando; un tocco passa dal RAW alla versione dell'iPhone e viceversa.
     private var sorgenteRAW: some View {
-        Button { if m.statoRAW == .pronto { m.cambiaSorgente() } } label: {
+        let raw = m.statoRAW == .sviluppo || (m.statoRAW == .pronto && !m.ricetta.usaElaborata)
+        return Button { if m.statoRAW == .pronto { m.cambiaSorgente() } } label: {
             HStack(spacing: 6) {
-                if m.statoRAW == .sviluppo { ProgressView().controlSize(.mini).tint(.white) }
-                Text(m.statoRAW == .pronto && !m.ricetta.usaElaborata ? "RAW" : (m.statoRAW == .sviluppo ? "RAW" : "HEIC")).font(.din(13))
+                if m.statoRAW == .sviluppo { ProgressView().controlSize(.mini).tint(.white) } else if raw { Circle().fill(Tema.accento).frame(width: 7, height: 7) }
+                Text(raw ? "RAW" : "HEIC").font(.system(size: 13, weight: .semibold))
             }
-            .foregroundStyle(m.statoRAW == .pronto && !m.ricetta.usaElaborata ? .black : .white)
-            .padding(.horizontal, 10).frame(height: 26)
-            .background(m.statoRAW == .pronto && !m.ricetta.usaElaborata ? AnyShapeStyle(Tema.ambra) : AnyShapeStyle(.white.opacity(0.16)), in: Capsule())
+            .foregroundStyle(.white)
+            .padding(.horizontal, 13).frame(height: 32)
+            .vetro(in: Capsule())
             .frame(height: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(m.ricetta.usaElaborata ? "Stai modificando la versione dell'iPhone" : "Stai modificando il RAW")
+        .accessibilityLabel(raw ? "Stai modificando il RAW" : "Stai modificando la versione dell'iPhone")
         .accessibilityHint("Tocca per cambiare")
-    }
-
-    private func icona(_ s: String, _ n: String, _ a: @escaping () -> Void) -> some View {
-        Button(action: a) { Image(systemName: s).font(.system(size: 18, weight: .medium)).foregroundStyle(.white).frame(width: 44, height: 44).contentShape(Rectangle()) }
-            .buttonStyle(.plain).accessibilityLabel(n)
     }
 
     // MARK: Immagine
@@ -126,7 +153,8 @@ struct VistaEditor: View {
                     RiquadroRitaglio(ritaglio: Binding(get: { m.ricetta.geometria.ritaglio }, set: { m.ricetta.geometria.ritaglio = $0 }),
                                      immagine: m.dimensione, area: g.size, margine: 26, rapporto: rapporto.valore(m.dimensione)) { m.registra() }
                 }
-                if let messaggio { VStack { Avviso(testo: messaggio); Spacer() }.padding(.top, 12) }
+                if m.statoRAW != .assente && !m.ritagliando { sorgenteRAW.padding(.leading, 14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
+                if let messaggio { VStack { Avviso(testo: messaggio); Spacer() }.padding(.top, 10) }
             }
             .contentShape(Rectangle())
             .gesture(MagnifyGesture()
@@ -168,21 +196,26 @@ struct VistaEditor: View {
     private var schede: some View {
         HStack(spacing: 0) {
             ForEach(Scheda.allCases) { s in
-                Button { scheda = s } label: {
-                    VStack(spacing: 4) {
-                        Image(systemName: s.simbolo).font(.system(size: 18)).frame(height: 22)
-                        Text(s.nome).font(.system(size: 11, weight: .medium))
+                let accesa = scheda == s
+                Button { withAnimation(.snappy(duration: 0.28)) { scheda = s } } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: s.simbolo).font(.system(size: 18, weight: .medium)).symbolVariant(accesa ? .fill : .none).frame(height: 23)
+                        Text(s.nome).font(.system(size: 10, weight: .semibold))
                     }
-                    .foregroundStyle(scheda == s ? Tema.ambra : Tema.spento)
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .contentShape(Rectangle())
+                    .foregroundStyle(accesa ? Tema.accento : .white)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .background { if accesa { Capsule().fill(.white.opacity(0.16)).matchedGeometryEffect(id: "scheda", in: spazio) } }
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityAddTraits(scheda == s ? .isSelected : [])
+                .accessibilityLabel(s.nome)
+                .accessibilityAddTraits(accesa ? .isSelected : [])
             }
         }
-        .padding(.horizontal, 4)
-        .padding(.top, 4)
+        .padding(4)
+        .vetro(in: Capsule())
+        .padding(.horizontal, 14)
+        .padding(.top, 6)
     }
 
     // MARK: Azioni
@@ -286,8 +319,8 @@ struct RiquadroRitaglio: View {
                     p.move(to: CGPoint(x: r.minX, y: r.minY + r.height * t)); p.addLine(to: CGPoint(x: r.maxX, y: r.minY + r.height * t))
                 }
             }.stroke(.white.opacity(0.35), lineWidth: 0.6).allowsHitTesting(false)
-            Rectangle().strokeBorder(.white.opacity(0.7), lineWidth: 1).frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY).allowsHitTesting(false)
-            Angoli(braccio: 24).stroke(.white, style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round)).frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY).allowsHitTesting(false)
+            Rectangle().strokeBorder(.white.opacity(0.9), lineWidth: 1).frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY).allowsHitTesting(false)
+            Angoli(braccio: 24).stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .square, lineJoin: .miter)).frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY).allowsHitTesting(false)
             // Sposta
             Color.clear.contentShape(Rectangle()).frame(width: max(1, r.width - 44), height: max(1, r.height - 44)).offset(x: r.minX + 22, y: r.minY + 22)
                 .gesture(DragGesture().onChanged { v in

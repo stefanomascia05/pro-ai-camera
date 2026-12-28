@@ -6,6 +6,8 @@ import CoreImage
 struct Regolazione: Identifiable {
     var id: String { nome }
     var nome: String
+    var simbolo = "slider.horizontal.3"
+    var colore: Color?
     var campo: WritableKeyPath<Ricetta, Float>
     var intervallo: ClosedRange<Double> = -1...1
     var passo = 0.02
@@ -17,7 +19,7 @@ struct Regolazione: Identifiable {
     static func intero(_ v: Double) -> String { "\(Int((v * 100).rounded()))" }
 }
 
-/// Fila di etichette più una ghiera: lo stesso schema per luce, colore ed effetti.
+/// Come nella modifica di Foto: una fila di cerchi, ognuno col suo anello, e sotto il righello.
 struct Regolatore: View {
     var m: ModelloEditor
     var voci: [Regolazione]
@@ -25,66 +27,95 @@ struct Regolatore: View {
 
     var body: some View {
         let v = voci.first { $0.nome == scelta } ?? voci[0]
-        VStack(spacing: 14) {
-            Ghiera(valore: Binding(get: { Double(m.ricetta[keyPath: v.campo]) }, set: { m.ricetta[keyPath: v.campo] = Float($0) }),
-                   intervallo: v.intervallo, passo: v.passo, base: v.base, etichetta: v.nome, testo: v.formato) { m.registra() }
-                .id(v.nome)
-                .padding(.top, 12)
+        VStack(spacing: 6) {
+            Text(v.nome).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.75)).contentTransition(.opacity)
             ScrollViewReader { sv in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 14) {
                         ForEach(voci) { r in
-                            Etichetta(testo: r.nome, accesa: r.nome == v.nome, toccata: abs(Double(m.ricetta[keyPath: r.campo]) - r.base) > r.passo / 2) {
-                                scelta = r.nome
-                                withAnimation { sv.scrollTo(r.nome, anchor: .center) }
-                            }
-                            .id(r.nome)
+                            let valore = Double(m.ricetta[keyPath: r.campo])
+                            Button {
+                                if scelta == r.nome && abs(valore - r.base) > r.passo / 2 { return }
+                                withAnimation(.snappy(duration: 0.25)) { scelta = r.nome; sv.scrollTo(r.nome, anchor: .center) }
+                            } label: { Cerchio(r: r, valore: valore, acceso: r.nome == v.nome) }
+                                .buttonStyle(Premibile())
+                                .accessibilityLabel(r.nome)
+                                .accessibilityValue(r.formato(valore))
+                                .accessibilityAddTraits(r.nome == v.nome ? .isSelected : [])
+                                .id(r.nome)
                         }
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 3)
                 }
             }
+            Ghiera(valore: Binding(get: { Double(m.ricetta[keyPath: v.campo]) }, set: { m.ricetta[keyPath: v.campo] = Float($0) }),
+                   intervallo: v.intervallo, passo: v.passo, base: v.base, etichetta: v.nome, testo: v.formato, mostraValore: false) { m.registra() }
+                .id(v.nome)
+                .padding(.horizontal, 24)
         }
     }
+}
+
+/// Icona a riposo, numero quando la regolazione è attiva; l'anello mostra quanto è spinta.
+private struct Cerchio: View {
+    var r: Regolazione
+    var valore: Double
+    var acceso: Bool
+
+    var body: some View {
+        let lato = valore >= r.base ? r.intervallo.upperBound - r.base : r.base - r.intervallo.lowerBound
+        let quota = lato > 0 ? min(1, abs(valore - r.base) / lato) : 0
+        let toccata = abs(valore - r.base) > r.passo / 2
+        ZStack {
+            Circle().fill(.white.opacity(acceso ? 0.20 : 0.10))
+            if toccata {
+                Circle().inset(by: 1.5).trim(from: 0, to: quota)
+                    .stroke(Tema.accento, style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .scaleEffect(x: valore < r.base ? -1 : 1)
+            }
+            if acceso && toccata {
+                Text(corto).font(.numeri(15)).foregroundStyle(Tema.accento).minimumScaleFactor(0.7).lineLimit(1).padding(.horizontal, 6)
+            } else {
+                Image(systemName: r.simbolo).font(.system(size: 19, weight: .regular)).foregroundStyle(r.colore ?? (toccata ? Tema.accento : .white))
+            }
+        }
+        .frame(width: 52, height: 52)
+        .contentShape(Circle())
+    }
+
+    private var corto: String { r.formato(valore).replacingOccurrences(of: " EV", with: "") }
 }
 
 struct Etichetta: View {
     var testo: String
     var accesa: Bool
-    var toccata = false
     var azione: () -> Void
     var body: some View {
         Button(action: azione) {
-            HStack(spacing: 6) {
-                if toccata { Circle().fill(accesa ? .black : Tema.ambra).frame(width: 5, height: 5) }
-                Text(testo).font(.system(size: 14, weight: .medium))
-            }
-            .foregroundStyle(accesa ? .black : .white)
-            .padding(.horizontal, 13).frame(height: 34)
-            .background(accesa ? AnyShapeStyle(.white) : AnyShapeStyle(.white.opacity(0.12)), in: Capsule())
-            .frame(height: 44)
+            Text(testo).font(.system(size: 14, weight: .semibold)).monospacedDigit()
+                .foregroundStyle(accesa ? .black : .white)
+                .padding(.horizontal, 14).frame(height: 32)
+                .background(accesa ? AnyShapeStyle(.white) : AnyShapeStyle(Tema.riempimento), in: Capsule())
+                .frame(height: 40)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Premibile(scala: 0.95))
         .accessibilityAddTraits(accesa ? .isSelected : [])
     }
 }
 
-/// Sottosezioni di una scheda (per esempio Regola / Curve).
+/// Sottosezioni di una scheda: il selettore di sistema.
 struct Sottoschede: View {
     var nomi: [String]
     @Binding var scelta: Int
     var body: some View {
-        HStack(spacing: 20) {
-            ForEach(nomi.indices, id: \.self) { i in
-                Button { scelta = i } label: {
-                    Text(nomi[i]).font(.system(size: 14, weight: scelta == i ? .semibold : .regular)).foregroundStyle(scelta == i ? .white : Tema.spento)
-                        .frame(height: 36).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(scelta == i ? .isSelected : [])
-            }
-        }
-        .frame(maxWidth: .infinity)
+        Picker("Sezione", selection: $scelta) { ForEach(nomi.indices, id: \.self) { Text(nomi[$0]).tag($0) } }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 20)
+            .padding(.top, 4)
+            .padding(.bottom, 8)
     }
 }
 
@@ -101,15 +132,15 @@ struct PannelloLook: View {
             Group {
                 if m.ricetta.look != "originale" {
                     Ghiera(valore: Binding(get: { Double(m.ricetta.forzaLook) }, set: { m.ricetta.forzaLook = Float($0) }),
-                           intervallo: 0...1, passo: 0.02, base: 1, etichetta: "Intensità del look", testo: Regolazione.intero) { m.registra() }
+                           intervallo: 0...1, passo: 0.02, base: 1, etichetta: "Intensità del look", testo: Regolazione.intero) { m.registra() }.padding(.horizontal, 24)
                 } else {
-                    Text("Scegli un look. Tieni premuta la foto per rivedere l'originale.").font(.system(size: 13)).foregroundStyle(Tema.spento).multilineTextAlignment(.center).frame(maxWidth: 260)
+                    Text("Scegli un look. Tieni premuta la foto per rivedere l'originale.").font(.footnote).foregroundStyle(Tema.spento).multilineTextAlignment(.center).frame(maxWidth: 260)
                 }
             }
             .frame(height: 62)
             ScrollViewReader { sv in
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 8) {
+                    HStack(alignment: .top, spacing: 6) {
                         ForEach(Look.tutti) { l in
                             Provino(sorgente: m.piccola, versione: m.versionePiccola, ricetta: provino(l), nome: l.nome, acceso: m.ricetta.look == l.id) { applica(l) }
                                 .id(l.id)
@@ -121,9 +152,9 @@ struct PannelloLook: View {
                         }
                         Button { nome = ""; chiedeNome = true } label: {
                             VStack(spacing: 6) {
-                                RoundedRectangle(cornerRadius: 6).strokeBorder(.white.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                                    .overlay(Image(systemName: "plus").foregroundStyle(.white)).frame(width: 64, height: 72)
-                                Text("Salva il tuo").font(.system(size: 11)).foregroundStyle(Tema.spento)
+                                RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Tema.riempimento)
+                                    .overlay(Image(systemName: "plus").font(.system(size: 20, weight: .medium)).foregroundStyle(.white)).frame(width: 66, height: 66)
+                                Text("Salva il tuo").font(.system(size: 11, weight: .medium)).foregroundStyle(Tema.spento)
                             }
                         }
                         .buttonStyle(.plain)
@@ -176,15 +207,16 @@ private struct Provino: View {
 
     var body: some View {
         Button(action: azione) {
-            VStack(spacing: 6) {
+            VStack(spacing: 3) {
                 ZStack {
                     Color(white: 0.14)
                     if let immagine { Image(decorative: immagine, scale: 1).resizable().scaledToFill() }
                 }
-                .frame(width: 64, height: 72)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(acceso ? Tema.ambra : .clear, lineWidth: 2.5))
-                Text(nome).font(.system(size: 11, weight: acceso ? .semibold : .regular)).foregroundStyle(acceso ? Tema.ambra : .white.opacity(0.8)).lineLimit(1).frame(width: 72)
+                .frame(width: 66, height: 66)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(acceso ? Tema.accento : .clear, lineWidth: 2.5).padding(-4))
+                .padding(4)
+                Text(nome).font(.system(size: 11, weight: acceso ? .semibold : .medium)).foregroundStyle(acceso ? .white : .white.opacity(0.65)).lineLimit(1).frame(width: 74)
             }
         }
         .buttonStyle(.plain)
@@ -215,15 +247,15 @@ struct PannelloLuce: View {
     @State private var canale = CanaleCurva.luce
 
     private static let voci: [Regolazione] = [
-        Regolazione(nome: "Esposizione", campo: \.colore.esposizione, intervallo: -3...3, passo: 0.05, formato: { v in abs(v) < 0.02 ? "0 EV" : (v > 0 ? "+" : "−") + String(format: "%.2f EV", abs(v)).replacingOccurrences(of: ".", with: ",") }),
-        Regolazione(nome: "Contrasto", campo: \.colore.contrasto),
-        Regolazione(nome: "Alte luci", campo: \.colore.luci),
-        Regolazione(nome: "Ombre", campo: \.colore.ombre),
-        Regolazione(nome: "Bianchi", campo: \.colore.bianchi),
-        Regolazione(nome: "Neri", campo: \.colore.neri),
-        Regolazione(nome: "Sbiadito", campo: \.colore.sbiadito, intervallo: 0...1, formato: Regolazione.intero),
-        Regolazione(nome: "Chiarezza", campo: \.effetti.chiarezza),
-        Regolazione(nome: "Nitidezza", campo: \.effetti.nitidezza, intervallo: 0...1, formato: Regolazione.intero),
+        Regolazione(nome: "Esposizione", simbolo: "plusminus.circle", campo: \.colore.esposizione, intervallo: -3...3, passo: 0.05, formato: { v in abs(v) < 0.02 ? "0 EV" : (v > 0 ? "+" : "−") + String(format: "%.2f EV", abs(v)).replacingOccurrences(of: ".", with: ",") }),
+        Regolazione(nome: "Contrasto", simbolo: "circle.lefthalf.filled", campo: \.colore.contrasto),
+        Regolazione(nome: "Alte luci", simbolo: "sun.max", campo: \.colore.luci),
+        Regolazione(nome: "Ombre", simbolo: "moon", campo: \.colore.ombre),
+        Regolazione(nome: "Bianchi", simbolo: "circle", campo: \.colore.bianchi),
+        Regolazione(nome: "Neri", simbolo: "circle.fill", campo: \.colore.neri),
+        Regolazione(nome: "Sbiadito", simbolo: "circle.dotted", campo: \.colore.sbiadito, intervallo: 0...1, formato: Regolazione.intero),
+        Regolazione(nome: "Chiarezza", simbolo: "triangle.lefthalf.filled", campo: \.effetti.chiarezza),
+        Regolazione(nome: "Nitidezza", simbolo: "triangle", campo: \.effetti.nitidezza, intervallo: 0...1, formato: Regolazione.intero),
     ]
 
     var body: some View {
@@ -342,15 +374,15 @@ struct PannelloColore: View {
     @State private var primario = "Rosso, tinta"
 
     private static let voci: [Regolazione] = [
-        Regolazione(nome: "Temperatura", campo: \.colore.temperatura),
-        Regolazione(nome: "Verde o magenta", campo: \.colore.verdeMagenta),
-        Regolazione(nome: "Saturazione", campo: \.colore.saturazione),
-        Regolazione(nome: "Vividezza", campo: \.colore.vividezza),
+        Regolazione(nome: "Temperatura", simbolo: "thermometer.medium", campo: \.colore.temperatura),
+        Regolazione(nome: "Verde o magenta", simbolo: "drop.halffull", campo: \.colore.verdeMagenta),
+        Regolazione(nome: "Saturazione", simbolo: "drop.fill", campo: \.colore.saturazione),
+        Regolazione(nome: "Vividezza", simbolo: "rainbow", campo: \.colore.vividezza),
     ]
     private static let primari: [Regolazione] = [
-        Regolazione(nome: "Rosso, tinta", campo: \.colore.calibrazione.rossoTinta), Regolazione(nome: "Rosso, forza", campo: \.colore.calibrazione.rossoSat),
-        Regolazione(nome: "Verde, tinta", campo: \.colore.calibrazione.verdeTinta), Regolazione(nome: "Verde, forza", campo: \.colore.calibrazione.verdeSat),
-        Regolazione(nome: "Blu, tinta", campo: \.colore.calibrazione.bluTinta), Regolazione(nome: "Blu, forza", campo: \.colore.calibrazione.bluSat),
+        Regolazione(nome: "Rosso, tinta", simbolo: "paintbrush.fill", colore: .red, campo: \.colore.calibrazione.rossoTinta), Regolazione(nome: "Rosso, forza", simbolo: "drop.fill", colore: .red, campo: \.colore.calibrazione.rossoSat),
+        Regolazione(nome: "Verde, tinta", simbolo: "paintbrush.fill", colore: .green, campo: \.colore.calibrazione.verdeTinta), Regolazione(nome: "Verde, forza", simbolo: "drop.fill", colore: .green, campo: \.colore.calibrazione.verdeSat),
+        Regolazione(nome: "Blu, tinta", simbolo: "paintbrush.fill", colore: .blue, campo: \.colore.calibrazione.bluTinta), Regolazione(nome: "Blu, forza", simbolo: "drop.fill", colore: .blue, campo: \.colore.calibrazione.bluSat),
     ]
 
     var body: some View {
@@ -370,26 +402,37 @@ struct PannelloColore: View {
         let i = tinta.rawValue
         let voci = [Regolazione(nome: "Tinta", campo: \.colore.bande[i].tinta), Regolazione(nome: "Forza", campo: \.colore.bande[i].saturazione), Regolazione(nome: "Luce", campo: \.colore.bande[i].luce)]
         let v = voci.first { $0.nome == cosa } ?? voci[0]
-        return VStack(spacing: 4) {
-            Ghiera(valore: Binding(get: { Double(m.ricetta[keyPath: v.campo]) }, set: { m.ricetta[keyPath: v.campo] = Float($0) }),
-                   intervallo: v.intervallo, passo: v.passo, base: 0, etichetta: "\(tinta.nome), \(v.nome)", testo: v.formato) { m.registra() }
-                .id("\(i)\(v.nome)")
+        return VStack(spacing: 8) {
             HStack(spacing: 0) {
                 ForEach(Tinta.allCases) { t in
-                    Button { tinta = t } label: {
-                        Circle().fill(Self.campione(t)).frame(width: 22, height: 22)
-                            .overlay(Circle().strokeBorder(.white, lineWidth: tinta == t ? 2 : 0).padding(-4))
-                            .overlay(alignment: .bottom) { if !m.ricetta.colore.bande[t.rawValue].neutra { Circle().fill(Tema.ambra).frame(width: 5, height: 5).offset(y: 10) } }
+                    Button { withAnimation(.snappy(duration: 0.2)) { tinta = t } } label: {
+                        Circle().fill(Self.campione(t)).frame(width: 26, height: 26)
+                            .overlay(Circle().strokeBorder(.white, lineWidth: tinta == t ? 2.5 : 0).padding(-5))
+                            .overlay(alignment: .bottom) { if !m.ricetta.colore.bande[t.rawValue].neutra { Circle().fill(.white).frame(width: 4, height: 4).offset(y: 12) } }
                             .frame(maxWidth: .infinity, minHeight: 40).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(Premibile())
                     .accessibilityLabel(t.nome)
                     .accessibilityAddTraits(tinta == t ? .isSelected : [])
                 }
             }
-            .padding(.horizontal, 12)
-            HStack(spacing: 8) { ForEach(voci) { r in Etichetta(testo: r.nome, accesa: r.nome == v.nome, toccata: m.ricetta[keyPath: r.campo] != 0) { cosa = r.nome } } }
-                .frame(height: 36)
+            .padding(.horizontal, 14)
+            HStack(spacing: 12) {
+                Menu {
+                    Picker("Cosa cambi", selection: $cosa) { ForEach(voci) { Text($0.nome).tag($0.nome) } }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(v.nome).font(.system(size: 14, weight: .semibold))
+                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 10, weight: .semibold)).foregroundStyle(Tema.spento)
+                    }
+                    .foregroundStyle(.white).frame(width: 82, height: 34).background(Tema.riempimento, in: Capsule()).frame(height: 44)
+                }
+                .accessibilityLabel("Cosa cambi: \(v.nome)")
+                Ghiera(valore: Binding(get: { Double(m.ricetta[keyPath: v.campo]) }, set: { m.ricetta[keyPath: v.campo] = Float($0) }),
+                       intervallo: v.intervallo, passo: v.passo, base: 0, etichetta: "\(tinta.nome), \(v.nome)", testo: v.formato) { m.registra() }
+                    .id("\(i)\(v.nome)")
+            }
+            .padding(.horizontal, 20)
         }
     }
 
@@ -414,7 +457,7 @@ private struct RuotaColore: View {
     @Binding var ruota: Ruota
     var fine: () -> Void
     @State private var partenza: Float?
-    private let lato: CGFloat = 88
+    private let lato: CGFloat = 86
 
     private static let colori: [Color] = (0...12).map { i in
         let a = Float(i) / 12 * 2 * .pi
@@ -446,7 +489,7 @@ private struct RuotaColore: View {
             // Luminosità della zona: si trascina in orizzontale sul nome.
             Text(ruota.luce == 0 ? nome : "Luce \(ruota.luce > 0 ? "+" : "−")\(Int(abs(ruota.luce) * 100))")
                 .font(.system(size: 12, weight: .medium)).monospacedDigit()
-                .foregroundStyle(ruota.neutra ? Tema.spento : Tema.ambra)
+                .foregroundStyle(ruota.neutra ? Tema.spento : Tema.accento)
                 .frame(maxWidth: .infinity, minHeight: 34).contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 4)
                     .onChanged { v in
@@ -467,22 +510,23 @@ struct PannelloEffetti: View {
     var m: ModelloEditor
     @State private var scelta = "Grana"
 
-    private static func voce(_ n: String, _ c: WritableKeyPath<Ricetta, Float>, base: Double = 0) -> Regolazione {
-        Regolazione(nome: n, campo: c, intervallo: 0...1, base: base, formato: Regolazione.intero)
+    private static func voce(_ n: String, _ s: String, _ c: WritableKeyPath<Ricetta, Float>, base: Double = 0) -> Regolazione {
+        Regolazione(nome: n, simbolo: s, campo: c, intervallo: 0...1, base: base, formato: Regolazione.intero)
     }
     private static let voci: [Regolazione] = [
-        voce("Grana", \.effetti.grana), voce("Misura grana", \.effetti.granaGrossa, base: 0.35), voce("Alone", \.effetti.alone), voce("Bagliore", \.effetti.bagliore),
-        voce("Luce infiltrata", \.effetti.infiltrazione), voce("Polvere", \.effetti.polvere), voce("Graffi", \.effetti.graffi),
-        voce("Vignettatura", \.effetti.vignettatura), voce("Mosso", \.effetti.mosso),
-        Regolazione(nome: "Verso del mosso", campo: \.effetti.mossoAngolo, intervallo: -90...90, passo: 2, formato: { "\(Int($0.rounded()))°" }),
+        voce("Grana", "circle.hexagongrid.fill", \.effetti.grana), voce("Misura grana", "circle.grid.2x2.fill", \.effetti.granaGrossa, base: 0.35), voce("Alone", "sun.haze.fill", \.effetti.alone), voce("Bagliore", "light.max", \.effetti.bagliore),
+        voce("Luce infiltrata", "sun.horizon.fill", \.effetti.infiltrazione), voce("Polvere", "aqi.medium", \.effetti.polvere), voce("Graffi", "scribble", \.effetti.graffi),
+        voce("Vignettatura", "smallcircle.filled.circle", \.effetti.vignettatura), voce("Mosso", "wind", \.effetti.mosso),
+        Regolazione(nome: "Verso del mosso", simbolo: "angle", campo: \.effetti.mossoAngolo, intervallo: -90...90, passo: 2, formato: { "\(Int($0.rounded()))°" }),
     ]
 
     var body: some View {
         VStack(spacing: 0) {
-            Regolatore(m: m, voci: Self.voci, scelta: $scelta).padding(.top, 8)
+            Regolatore(m: m, voci: Self.voci, scelta: $scelta).padding(.top, 10)
             if ["Luce infiltrata", "Polvere", "Graffi"].contains(scelta) {
                 Button { m.cambia { $0.effetti.seme = Int.random(in: 1...9999) } } label: {
-                    Text("Cambia disposizione").font(.system(size: 14)).foregroundStyle(Tema.ambra).frame(height: 36)
+                    Label("Cambia disposizione", systemImage: "shuffle").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 14).frame(height: 30).background(Tema.riempimento, in: Capsule()).frame(height: 36)
                 }
                 .buttonStyle(.plain)
             }
@@ -504,6 +548,7 @@ struct PannelloRitaglio: View {
             Ghiera(valore: Binding(get: { Double(m.ricetta.geometria.raddrizza) }, set: { m.ricetta.geometria.raddrizza = Float($0) }),
                    intervallo: -30...30, passo: 0.5, base: 0, ognuno: 10, etichetta: "Raddrizza",
                    testo: { String(format: "%.1f°", $0).replacingOccurrences(of: ".", with: ",") }) { m.registra() }
+                .padding(.horizontal, 24)
                 .padding(.top, 8)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) { ForEach(RapportoRitaglio.allCases) { r in Etichetta(testo: r.rawValue, accesa: rapporto == r) { scegli(r) } } }.padding(.horizontal, 16)
@@ -514,9 +559,9 @@ struct PannelloRitaglio: View {
                         if cerca { ProgressView().tint(.white).controlSize(.small) } else { Image(systemName: "viewfinder") }
                         Text("Trova l'inquadratura")
                     }
-                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 16).frame(height: 40).background(.white.opacity(0.14), in: Capsule())
+                    .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white).padding(.horizontal, 16).frame(height: 40).background(Tema.riempimento, in: Capsule())
                 }
-                .buttonStyle(.plain).disabled(cerca)
+                .buttonStyle(Premibile(scala: 0.95)).disabled(cerca)
                 pulsante("rotate.right", "Ruota") { ruota() }
                 pulsante("arrow.left.and.right.righttriangle.left.righttriangle.right", "Specchia") { specchia() }
                 pulsante("arrow.counterclockwise", "Azzera") { rapporto = .libero; m.cambia { $0.geometria = Geometria() } }
@@ -526,8 +571,8 @@ struct PannelloRitaglio: View {
     }
 
     private func pulsante(_ s: String, _ n: String, _ a: @escaping () -> Void) -> some View {
-        Button(action: a) { Image(systemName: s).font(.system(size: 16, weight: .medium)).foregroundStyle(.white).frame(width: 44, height: 44).contentShape(Rectangle()) }
-            .buttonStyle(.plain).accessibilityLabel(n)
+        Button(action: a) { Image(systemName: s).font(.system(size: 16, weight: .medium)).foregroundStyle(.white).frame(width: 40, height: 40).background(Tema.riempimento, in: Circle()).contentShape(Circle()) }
+            .buttonStyle(Premibile()).accessibilityLabel(n)
     }
 
     private func scegli(_ r: RapportoRitaglio) {
@@ -575,32 +620,37 @@ struct PannelloRitaglio: View {
 struct PannelloCornice: View {
     var m: ModelloEditor
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 10) {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
+                HStack(spacing: 14) {
                     ForEach(Cornice.allCases) { c in
+                        let accesa = m.ricetta.cornice == c
                         Button { m.cambia { $0.cornice = c } } label: {
                             VStack(spacing: 6) {
-                                IconaCornice(tipo: c).frame(width: 58, height: 70)
-                                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(m.ricetta.cornice == c ? Tema.ambra : .clear, lineWidth: 2.5).padding(-4))
-                                Text(c.nome).font(.system(size: 12)).foregroundStyle(m.ricetta.cornice == c ? Tema.ambra : .white.opacity(0.8))
+                                IconaCornice(tipo: c).frame(width: 56, height: 66)
+                                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(accesa ? Tema.accento : .clear, lineWidth: 2.5).padding(-4))
+                                Text(c.nome).font(.system(size: 11, weight: accesa ? .semibold : .medium)).foregroundStyle(accesa ? .white : .white.opacity(0.65))
                             }
                             .padding(.vertical, 5)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(Premibile(scala: 0.95))
                         .accessibilityLabel("Cornice \(c.nome)")
-                        .accessibilityAddTraits(m.ricetta.cornice == c ? .isSelected : [])
+                        .accessibilityAddTraits(accesa ? .isSelected : [])
                     }
                 }
-                .padding(.horizontal, 18)
+                .padding(.horizontal, 20)
             }
             Toggle(isOn: Binding(get: { m.ricetta.timbroData }, set: { v in m.cambia { $0.timbroData = v } })) {
-                Text(m.ricetta.cornice == .bianco ? "Data scritta sul bordo" : "Data stampata sulla foto").font(.system(size: 15)).foregroundStyle(.white)
+                Text(m.ricetta.cornice == .bianco ? "Data scritta sul bordo" : "Data stampata sulla foto").font(.system(size: 16)).foregroundStyle(.white)
             }
-            .tint(Tema.ambra)
-            .padding(.horizontal, 20)
+            .tint(Tema.verde)
+            .padding(.horizontal, 16)
+            .frame(height: 48)
+            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .padding(.horizontal, 16)
         }
-        .padding(.top, 10)
+        .padding(.top, 8)
     }
 }
 

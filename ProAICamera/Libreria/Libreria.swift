@@ -14,13 +14,15 @@ struct Libreria: View {
     @State private var messaggio: String?
 
     var body: some View {
-        VStack(spacing: 0) {
-            testata
-            if archivio.foto.isEmpty && archivio.inArrivo == 0 { vuota } else { griglia }
-            if scegliendo { azioni }
+        NavigationStack {
+            Group {
+                if archivio.foto.isEmpty && archivio.inArrivo == 0 { vuota } else { griglia }
+            }
+            .navigationTitle(scegliendo ? (scelte.isEmpty ? "Seleziona" : (scelte.count == 1 ? "1 selezionata" : "\(scelte.count) selezionate")) : "Le tue foto")
+            .toolbarTitleDisplayMode(.inline)
+            .toolbar { barra }
+            .overlay(alignment: .top) { if let messaggio { Avviso(testo: messaggio).padding(.top, 8) } }
         }
-        .background(Color.black.ignoresSafeArea())
-        .overlay(alignment: .top) { if let messaggio { Avviso(testo: messaggio).padding(.top, 58) } }
         .onChange(of: daImportare) { _, v in if !v.isEmpty { importa(v) } }
         .fullScreenCover(item: $aperta) { VistaEditor(foto: $0) }
         .confirmationDialog(scelte.count == 1 ? "Eliminare questa foto dall'app?" : "Eliminare \(scelte.count) foto dall'app?", isPresented: $chiedeElimina, titleVisibility: .visible) {
@@ -37,35 +39,23 @@ struct Libreria: View {
         }
     }
 
-    private var testata: some View {
-        ZStack {
-            Text(scegliendo ? (scelte.isEmpty ? "Seleziona" : (scelte.count == 1 ? "1 selezionata" : "\(scelte.count) selezionate")) : "Le tue foto")
-                .font(.system(size: 17, weight: .semibold))
-                .accessibilityAddTraits(.isHeader)
-            HStack(spacing: 4) {
-                if scegliendo {
-                    testo("Annulla") { scegliendo = false; scelte = [] }
-                    Spacer()
-                } else {
-                    Button { chiudi() } label: { Image(systemName: "camera").font(.system(size: 18, weight: .medium)).frame(width: 44, height: 44).contentShape(Rectangle()) }
-                        .accessibilityLabel("Torna alla fotocamera")
-                    Spacer()
-                    PhotosPicker(selection: $daImportare, maxSelectionCount: 30, matching: .images, preferredItemEncoding: .current) {
-                        Image(systemName: "plus").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44).contentShape(Rectangle())
-                    }
-                    .accessibilityLabel("Importa da Foto")
-                    if !archivio.foto.isEmpty { testo("Seleziona") { scegliendo = true } }
-                }
+    @ToolbarContentBuilder private var barra: some ToolbarContent {
+        if scegliendo {
+            ToolbarItem(placement: .cancellationAction) { Button("Annulla") { scegliendo = false; scelte = [] } }
+            ToolbarItemGroup(placement: .bottomBar) {
+                Button("Salva in Foto", systemImage: "square.and.arrow.down") { salva() }.disabled(scelte.isEmpty || occupato)
+                Spacer()
+                if occupato { ProgressView() }
+                Spacer()
+                Button("Elimina", systemImage: "trash", role: .destructive) { chiedeElimina = true }.disabled(scelte.isEmpty || occupato)
+            }
+        } else {
+            ToolbarItem(placement: .cancellationAction) { Button("Torna alla fotocamera", systemImage: "xmark") { chiudi() } }
+            ToolbarItemGroup(placement: .primaryAction) {
+                PhotosPicker(selection: $daImportare, maxSelectionCount: 30, matching: .images, preferredItemEncoding: .current) { Label("Importa da Foto", systemImage: "plus") }
+                if !archivio.foto.isEmpty { Button("Seleziona") { scelte = []; scegliendo = true } }
             }
         }
-        .foregroundStyle(.white)
-        .buttonStyle(.plain)
-        .padding(.horizontal, 10)
-        .frame(height: 50)
-    }
-
-    private func testo(_ t: String, _ a: @escaping () -> Void) -> some View {
-        Button(action: a) { Text(t).font(.system(size: 16)).padding(.horizontal, 6).frame(height: 44).contentShape(Rectangle()) }
     }
 
     private var griglia: some View {
@@ -79,35 +69,28 @@ struct Libreria: View {
                         .buttonStyle(.plain)
                         .accessibilityLabel("Foto del \(f.dati.data.formatted(date: .long, time: .shortened))")
                         .accessibilityAddTraits(scelte.contains(f.id) ? .isSelected : [])
+                        .accessibilityIdentifier("foto")
+                        .contextMenu {
+                            if !scegliendo {
+                                Button("Modifica", systemImage: "slider.horizontal.3") { aperta = f }
+                                Button("Salva in Foto", systemImage: "square.and.arrow.down") { scelte = [f.id]; salva() }
+                                Button("Elimina", systemImage: "trash", role: .destructive) { scelte = [f.id]; chiedeElimina = true }
+                            }
+                        }
                 }
             }
         }
     }
 
     private var vuota: some View {
-        VStack(spacing: 14) {
-            Text("Ancora nessuna foto").font(.title3.weight(.semibold))
-            Text("Scatta con la fotocamera o importa una foto da modificare.").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            PhotosPicker(selection: $daImportare, maxSelectionCount: 30, matching: .images, preferredItemEncoding: .current) {
-                Text("Importa da Foto").font(.system(size: 16, weight: .semibold)).foregroundStyle(.black).padding(.horizontal, 20).frame(height: 44).background(.white, in: Capsule())
-            }
+        ContentUnavailableView {
+            Label("Ancora nessuna foto", systemImage: "photo.on.rectangle.angled")
+        } description: {
+            Text("Scatta con la fotocamera o importa una foto da modificare.")
+        } actions: {
+            PhotosPicker("Importa da Foto", selection: $daImportare, maxSelectionCount: 30, matching: .images, preferredItemEncoding: .current)
+                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).foregroundStyle(.black)
         }
-        .padding(40)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var azioni: some View {
-        HStack {
-            Button { salva() } label: { Label(occupato ? "Salvataggio" : "Salva in Foto", systemImage: "square.and.arrow.down").frame(height: 44) }
-                .disabled(scelte.isEmpty || occupato)
-            Spacer()
-            Button(role: .destructive) { chiedeElimina = true } label: { Label("Elimina", systemImage: "trash").frame(height: 44) }
-                .disabled(scelte.isEmpty || occupato)
-        }
-        .font(.system(size: 16, weight: .medium))
-        .padding(.horizontal, 22)
-        .padding(.vertical, 6)
-        .background(Tema.pannello)
     }
 
     private func tocca(_ f: Foto) {
@@ -171,11 +154,11 @@ private struct Casella: View {
             }
             .clipped()
             .overlay(alignment: .topTrailing) {
-                if foto.raw { Text("RAW").font(.din(10)).foregroundStyle(.white).padding(.horizontal, 5).padding(.vertical, 2).background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 3)).padding(5) }
+                if foto.raw { Text("RAW").font(.system(size: 10, weight: .bold)).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 3).background(.black.opacity(0.5), in: Capsule()).padding(6) }
             }
             .overlay(alignment: .bottomTrailing) {
                 if let scelta {
-                    Image(systemName: scelta ? "checkmark.circle.fill" : "circle").font(.system(size: 22)).foregroundStyle(scelta ? .black : .white, Tema.ambra).shadow(radius: 2).padding(6)
+                    Image(systemName: scelta ? "checkmark.circle.fill" : "circle").font(.system(size: 22)).foregroundStyle(.white, scelta ? Color.blue : .clear).shadow(radius: 2).padding(6)
                 }
             }
             .opacity(scelta == true ? 0.75 : 1)

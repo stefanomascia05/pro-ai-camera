@@ -1,0 +1,170 @@
+import XCTest
+
+/// Usa l'app nel simulatore come farebbe una persona: tocca, trascina, salva. Le schermate finiscono nella cartella USCITA.
+final class ProveUI: XCTestCase {
+    var app: XCUIApplication!
+    private var ambiente: [String: String] { ProcessInfo.processInfo.environment }
+    private var passo = 0
+
+    override func setUp() { continueAfterFailure = true }
+
+    private func apri(_ argomenti: [String]) {
+        app = XCUIApplication()
+        app.launchArguments = argomenti
+        app.launch()
+    }
+
+    private func scatto(_ nome: String) {
+        passo += 1
+        guard let d = ambiente["USCITA"] else { return }
+        let u = URL(fileURLWithPath: d).appendingPathComponent("\(name.contains("Editor") ? "e" : "f")\(String(format: "%02d", passo))-\(nome).jpg")
+        try? XCUIScreen.main.screenshot().image.jpegData(compressionQuality: 0.8)?.write(to: u)
+    }
+
+    private func diario(_ t: String) { print("DIARIO: \(t)") }
+
+    @discardableResult
+    private func tocca(_ e: XCUIElement, _ nome: String, attesa: TimeInterval = 25) -> Bool {
+        guard e.waitForExistence(timeout: attesa) else {
+            diario("MANCA \(nome)")
+            XCTFail("Manca: \(nome)")
+            return false
+        }
+        if e.isHittable { e.tap() } else { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        diario("ok \(nome)")
+        return true
+    }
+    private func bottone(_ n: String) -> XCUIElement { app.buttons[n].firstMatch }
+    private func inizia(_ n: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", n)).firstMatch }
+    private func pausa(_ s: TimeInterval) { Thread.sleep(forTimeInterval: s) }
+    private func gira(_ di: CGFloat) {
+        let g = app.descendants(matching: .any)["ghiera"].firstMatch
+        guard g.waitForExistence(timeout: 15) else { diario("MANCA ghiera"); XCTFail("Manca la ghiera"); return }
+        let da = g.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        da.press(forDuration: 0.05, thenDragTo: da.withOffset(CGVector(dx: di, dy: 0)))
+        diario("ghiera \(g.label) = \(g.value ?? "?")")
+    }
+    private func verifica(_ c: Bool, _ t: String) {
+        diario((c ? "ok " : "ERRORE ") + t)
+        XCTAssertTrue(c, t)
+    }
+
+    func testFotocamera() {
+        let foto = ambiente["FOTO"]! + "/palazzo.jpg"
+        apri(["-foto", foto, "-salvaInFoto", "NO"])
+        verifica(bottone("Scatta").waitForExistence(timeout: 60), "la fotocamera si apre")
+        pausa(3)
+        scatto("foto")
+
+        tocca(bottone("Flash"), "flash"); tocca(bottone("Flash"), "flash"); scatto("flash"); tocca(bottone("Flash"), "flash")
+        tocca(bottone("Zoom 2"), "zoom 2"); pausa(2); scatto("zoom"); tocca(bottone("Zoom 1"), "zoom 1")
+        tocca(bottone("Macro automatica"), "macro"); scatto("macro"); tocca(bottone("Macro automatica"), "macro")
+
+        tocca(bottone("Autoscatto"), "autoscatto"); pausa(1); scatto("menu"); tocca(bottone("3 secondi"), "3 secondi")
+        tocca(bottone("Scatta"), "scatta con autoscatto"); pausa(1); scatto("conto"); pausa(5)
+        tocca(bottone("Autoscatto"), "autoscatto"); tocca(bottone("Spento"), "spento")
+
+        tocca(bottone("Formato 3:4"), "formato"); tocca(bottone("4:5"), "4:5"); pausa(1); scatto("formato")
+        tocca(bottone("Formato 4:5"), "formato"); tocca(bottone("3:4"), "3:4")
+
+        let centro = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.40))
+        centro.tap(); pausa(0.4); scatto("fuoco"); centro.tap(); pausa(4)
+        tocca(bottone("Fuoco bloccato"), "sblocca il fuoco")
+
+        tocca(bottone("Trova lo scatto"), "trova")
+        verifica(bottone("Togli il riquadro").waitForExistence(timeout: 150), "propone un'inquadratura")
+        pausa(1); scatto("guida")
+        tocca(bottone("Togli il riquadro"), "togli")
+
+        tocca(bottone("Disegna il riquadro"), "riquadro")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.3)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.55)))
+        verifica(bottone("Togli il riquadro").waitForExistence(timeout: 20), "il riquadro disegnato resta")
+        scatto("disegnato"); tocca(bottone("Togli il riquadro"), "togli")
+
+        tocca(bottone("Pro"), "Pro"); pausa(1.5); scatto("pro")
+        tocca(inizia("ISO"), "ISO"); gira(-60); scatto("iso"); tocca(bottone("Auto"), "Auto")
+        tocca(inizia("Tempo"), "tempo"); gira(50); tocca(bottone("Scatto RAW"), "RAW"); scatto("raw")
+        tocca(bottone("Foto"), "torna a Foto")
+
+        tocca(bottone("Pose"), "Pose"); pausa(2); scatto("pose"); tocca(bottone("Mano sul fianco"), "posa")
+        verifica(bottone("Togli la posa").waitForExistence(timeout: 20), "la sagoma compare"); pausa(1); scatto("posa")
+        tocca(bottone("Specchia la posa"), "specchia"); tocca(bottone("Togli la posa"), "togli la posa")
+
+        tocca(bottone("Impostazioni"), "impostazioni"); pausa(1.5); scatto("impostazioni"); app.swipeUp(); pausa(1); scatto("impostazioni-2")
+        tocca(bottone("Chiudi"), "chiudi")
+        tocca(bottone("Cambia fotocamera"), "frontale"); pausa(1.5); scatto("frontale"); tocca(bottone("Cambia fotocamera"), "posteriore")
+
+        tocca(bottone("Scatta"), "scatta"); pausa(4)
+        tocca(bottone("Le tue foto"), "libreria"); pausa(3); scatto("libreria")
+        verifica(app.buttons.matching(identifier: "foto").count >= 2, "gli scatti sono in libreria: \(app.buttons.matching(identifier: "foto").count)")
+        tocca(bottone("Torna alla fotocamera"), "torna"); pausa(2)
+        verifica(bottone("Scatta").isHittable, "si torna alla fotocamera")
+    }
+
+    func testAllineamento() {
+        apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-salvaInFoto", "NO", "-prova", "allinea", "-scattoAutomatico", "YES"])
+        verifica(bottone("Togli il riquadro").waitForExistence(timeout: 180), "propone un'inquadratura")
+        for i in 1...4 { scatto("allinea\(i)"); pausa(2.5) }
+        pausa(8)
+        tocca(bottone("Le tue foto"), "libreria"); pausa(2)
+        verifica(app.buttons.matching(identifier: "foto").count >= 1, "da allineato scatta da solo")
+    }
+
+    func testEditor() {
+        apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-importa", ambiente["MISTE"]!, "-salvaInFoto", "NO"])
+        let celle = app.buttons.matching(identifier: "foto")
+        verifica(celle.firstMatch.waitForExistence(timeout: 180), "la libreria si apre")
+        for _ in 0..<40 where celle.count < 5 { pausa(1) }
+        pausa(3); scatto("libreria")
+        verifica(celle.count == 5, "foto importate: \(celle.count)")
+
+        // RAW
+        celle.element(boundBy: 0).tap()
+        verifica(bottone("Stai modificando il RAW").waitForExistence(timeout: 90), "il RAW si apre"); pausa(8); scatto("raw")
+        tocca(bottone("Ambra"), "look Ambra"); pausa(3); scatto("raw-look"); gira(60); pausa(1)
+        tocca(bottone("Luce"), "luce"); gira(-90); pausa(2); scatto("luce")
+        tocca(bottone("Contrasto"), "contrasto"); gira(-60); tocca(bottone("Alte luci"), "alte luci"); gira(80); pausa(1.5); scatto("luce-2")
+        tocca(bottone("Curve"), "curve"); pausa(1)
+        let curva = app.descendants(matching: .any)["Curva"].firstMatch
+        if curva.waitForExistence(timeout: 10) {
+            let a = curva.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            a.press(forDuration: 0.1, thenDragTo: a.withOffset(CGVector(dx: 0, dy: -20)))
+        } else { XCTFail("Manca la curva") }
+        pausa(1.5); scatto("curve")
+        tocca(bottone("Annulla"), "annulla"); tocca(bottone("Ripeti"), "ripeti")
+        tocca(bottone("Esporta"), "esporta"); tocca(bottone("Salva in Foto"), "salva in Foto")
+        verifica(app.staticTexts["Salvata in Foto"].waitForExistence(timeout: 120), "il RAW modificato si salva in Foto")
+        tocca(bottone("Salva e chiudi"), "salva e chiudi"); pausa(3)
+
+        // Le modifiche restano?
+        celle.element(boundBy: 0).tap(); pausa(6)
+        verifica(bottone("Ambra").waitForExistence(timeout: 60) && bottone("Ambra").isSelected, "le modifiche al RAW restano salvate")
+        tocca(bottone("Chiudi"), "chiudi"); pausa(2)
+
+        // JPEG: colore, effetti, ritaglio, cornice
+        celle.element(boundBy: 2).tap(); pausa(6)
+        tocca(bottone("Colore"), "colore"); pausa(1); gira(-50); pausa(1); scatto("colore")
+        tocca(bottone("Tinte"), "tinte"); tocca(bottone("Verde"), "verde"); gira(60); pausa(1); scatto("tinte")
+        tocca(bottone("Ruote"), "ruote"); pausa(1); scatto("ruote")
+        tocca(bottone("Primari"), "primari"); pausa(1); scatto("primari")
+        tocca(bottone("Effetti"), "effetti"); gira(-80); pausa(1); scatto("effetti")
+        tocca(bottone("Alone"), "alone"); gira(-120); pausa(1)
+        tocca(bottone("Cornice"), "cornice"); tocca(bottone("Cornice Bianca"), "bianca"); pausa(2); scatto("cornice")
+        tocca(bottone("Ritaglio"), "ritaglio"); tocca(bottone("4:5"), "4:5"); tocca(bottone("Ruota"), "ruota"); tocca(bottone("Specchia"), "specchia"); gira(40); pausa(1); scatto("ritaglio")
+        tocca(bottone("Azzera"), "azzera"); tocca(bottone("Trova l'inquadratura"), "trova"); pausa(25); scatto("ritaglio-trovato")
+        tocca(bottone("Look"), "look"); pausa(2); scatto("look")
+        tocca(bottone("Esporta"), "esporta"); pausa(1); scatto("menu-esporta"); tocca(bottone("Condividi"), "condividi"); pausa(12); scatto("condividi")
+        app.swipeDown(velocity: .fast); pausa(1)
+        if !bottone("Chiudi").isHittable { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap(); pausa(1) }
+        tocca(bottone("Chiudi"), "chiudi con modifiche"); pausa(1.5); scatto("salvare")
+        tocca(bottone("Elimina modifiche"), "elimina modifiche"); pausa(3)
+
+        // Selezione ed eliminazione
+        tocca(bottone("Seleziona"), "seleziona"); celle.element(boundBy: 3).tap(); celle.element(boundBy: 4).tap(); pausa(1); scatto("selezione")
+        tocca(bottone("Elimina"), "elimina"); pausa(1.5); scatto("conferma")
+        let conferme = app.buttons.matching(NSPredicate(format: "label == 'Elimina'"))
+        conferme.element(boundBy: conferme.count - 1).tap(); pausa(2)
+        verifica(celle.count == 3, "dopo l'eliminazione restano \(celle.count) foto")
+        scatto("libreria-dopo")
+    }
+}

@@ -17,7 +17,7 @@ struct ProAICameraApp: App {
                 .environment(archivio)
                 .environment(mieiLook)
                 .preferredColorScheme(.dark)
-                .tint(Tema.ambra)
+                .tint(Tema.accento)
         }
     }
 }
@@ -26,14 +26,15 @@ struct Radice: View {
     @Environment(Fotocamera.self) private var cam
     @Environment(Archivio.self) private var archivio
     @State private var libreria = false
+    @Namespace private var spazio
 
     var body: some View {
-        VistaFotocamera { libreria = true }
+        VistaFotocamera(spazio: spazio) { libreria = true }
             .statusBarHidden()
             .fullScreenCover(isPresented: $libreria, onDismiss: {
                 cam.coperta = false
                 Task { await cam.accendi() }
-            }) { Libreria() }
+            }) { Libreria().navigationTransition(.zoom(sourceID: "libreria", in: spazio)) }
             .onChange(of: libreria) { _, aperta in if aperta { cam.coperta = true; cam.spegni() } }
             .onAppear {
                 cam.suFoto = { f, formato in ricevi(f, formato) }

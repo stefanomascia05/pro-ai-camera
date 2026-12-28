@@ -173,10 +173,13 @@ final class Fotocamera {
         aggiornaGuida()
     }
 
-    func cambiaPro() {
-        pro.toggle()
+    func impostaPro(_ si: Bool) {
+        guard pro != si else { return }
+        if si && frontale { frontale = false }
+        pro = si
         if !pro { manuali = ImpostazioniManuali() }
         parametro = .ev
+        fuocoBloccato = false
         togliRiquadro()
         configura()
         #if targetEnvironment(simulator)

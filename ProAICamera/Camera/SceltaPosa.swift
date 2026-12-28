@@ -16,13 +16,14 @@ struct SceltaPosa: View {
                                     categoria = c
                                     withAnimation { sv.scrollTo(c, anchor: .top) }
                                 } label: {
-                                    Text(c).font(.system(size: 15, weight: .medium))
+                                    Text(c).font(.subheadline.weight(.semibold))
                                         .foregroundStyle(categoria == c ? .black : .white)
-                                        .padding(.horizontal, 14).frame(height: 36)
-                                        .background(categoria == c ? AnyShapeStyle(.white) : AnyShapeStyle(.white.opacity(0.12)), in: Capsule())
+                                        .padding(.horizontal, 16).frame(height: 36)
+                                        .background(categoria == c ? AnyShapeStyle(.white) : AnyShapeStyle(Tema.riempimento), in: Capsule())
                                         .frame(height: 44)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(Premibile(scala: 0.95))
+                                .accessibilityAddTraits(categoria == c ? .isSelected : [])
                             }
                         }
                         .padding(.horizontal, 16)
@@ -31,7 +32,7 @@ struct SceltaPosa: View {
                         LazyVStack(alignment: .leading, spacing: 18) {
                             ForEach(Posa.categorie, id: \.self) { c in
                                 VStack(alignment: .leading, spacing: 10) {
-                                    Text(c).font(.headline)
+                                    Text(c).font(.title3.weight(.bold))
                                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 10)], spacing: 10) {
                                         ForEach(Posa.tutte.filter { $0.cat == c }) { p in cella(p) }
                                     }
@@ -45,7 +46,7 @@ struct SceltaPosa: View {
             }
             .navigationTitle("Pose")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Chiudi") { chiudi() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Chiudi", systemImage: "xmark") { chiudi() } } }
         }
         .preferredColorScheme(.dark)
     }
@@ -60,16 +61,16 @@ struct SceltaPosa: View {
             VStack(spacing: 8) {
                 if let s = SagomePose.condivisa.sagoma(p, false) {
                     Image(decorative: s.immagine, scale: 1).resizable().renderingMode(.template).scaledToFit()
-                        .foregroundStyle(scelta ? Tema.ambra : .white.opacity(0.9))
+                        .foregroundStyle(scelta ? Tema.accento : .white)
                         .frame(height: 112, alignment: .bottom)
                 }
-                Text(p.nome).font(.system(size: 13, weight: .medium)).foregroundStyle(.white).multilineTextAlignment(.center).lineLimit(2, reservesSpace: true)
+                Text(p.nome).font(.footnote.weight(.medium)).foregroundStyle(.white).multilineTextAlignment(.center).lineLimit(2, reservesSpace: true)
             }
             .padding(.vertical, 12).padding(.horizontal, 6)
             .frame(maxWidth: .infinity)
-            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(Premibile(scala: 0.95))
         .accessibilityLabel(p.nome)
         .accessibilityHint(p.nota)
     }
@@ -91,31 +92,45 @@ struct Impostazioni: View {
         NavigationStack {
             Form {
                 Section("Mirino") {
-                    Picker("Griglia", selection: $griglia) { ForEach(Griglia.allCases) { Text($0.nome).tag($0) } }
-                    Toggle("Livella", isOn: $livella)
+                    Picker(selection: $griglia) { ForEach(Griglia.allCases) { Text($0.nome).tag($0) } } label: { Voce("Griglia", "grid", .gray) }
+                    Toggle(isOn: $livella) { Voce("Livella", "level.fill", .orange) }
                 }
                 Section {
-                    Toggle("Zoom da solo verso il riquadro", isOn: $zoomAutomatico)
-                    Toggle("Scatta da solo quando sei allineato", isOn: $scattoAutomatico)
-                } header: { Text("Trova lo scatto") } footer: { Text("L'analisi avviene tutta sull'iPhone. Nessuna foto viene inviata online.") }
+                    Toggle(isOn: $zoomAutomatico) { Voce("Zoom automatico sul riquadro", "plus.magnifyingglass", .blue) }
+                    Toggle(isOn: $scattoAutomatico) { Voce("Scatta quando sei allineato", "camera.shutter.button.fill", .green) }
+                } header: { Text("Trova lo scatto") } footer: { Text("L'analisi avviene tutta sull'iPhone, anche senza internet.") }
                 Section {
-                    Toggle("Massima risoluzione", isOn: $altaRisoluzione)
-                    Toggle("Selfie come allo specchio", isOn: $selfieSpecchiato)
+                    Toggle(isOn: $altaRisoluzione) { Voce("Massima risoluzione", "square.arrowtriangle.4.outward", .indigo) }
+                    Toggle(isOn: $selfieSpecchiato) { Voce("Selfie come allo specchio", "person.crop.square", .pink) }
                 } header: { Text("Scatto") } footer: { Text("La massima risoluzione crea file molto più pesanti.") }
                 Section {
-                    Toggle("Copia ogni scatto in Foto", isOn: $salvaInFoto)
-                    Picker("Formato dei file", selection: $esportaJPEG) {
+                    Toggle(isOn: $salvaInFoto) { Voce("Copia ogni scatto in Foto", "photo.on.rectangle.angled", .teal) }
+                    Picker(selection: $esportaJPEG) {
                         Text("HEIC").tag(false)
                         Text("JPEG").tag(true)
-                    }
+                    } label: { Voce("Formato dei file", "doc.fill", .brown) }
                 } header: { Text("Salvataggio") } footer: { Text("L'originale completo resta sempre nell'app, anche fuori dal ritaglio.") }
             }
             .navigationTitle("Impostazioni")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fine") { chiudi() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Chiudi", systemImage: "xmark") { chiudi() } } }
             .onChange(of: altaRisoluzione) { cam.configura() }
         }
-        .tint(Tema.ambra)
+        .tint(Tema.verde)
         .preferredColorScheme(.dark)
+    }
+}
+
+/// Riga con l'icona colorata, come nelle Impostazioni dell'iPhone.
+private struct Voce: View {
+    var titolo: String, simbolo: String, colore: Color
+    init(_ t: String, _ s: String, _ c: Color) { titolo = t; simbolo = s; colore = c }
+    var body: some View {
+        Label {
+            Text(titolo)
+        } icon: {
+            Image(systemName: simbolo).font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 29, height: 29).background(colore.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
     }
 }

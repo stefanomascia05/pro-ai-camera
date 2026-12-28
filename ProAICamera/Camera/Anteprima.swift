@@ -59,7 +59,7 @@ struct Mirino: View {
             if let b = cam.bersaglio { Traguardo(riquadro: px(b), taglio: taglio, centrato: cam.centrato, allineato: cam.allineato) }
 
             if let t = tratto {
-                Rectangle().strokeBorder(Tema.ambra, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])).frame(width: t.width, height: t.height).offset(x: t.minX, y: t.minY)
+                Rectangle().strokeBorder(Tema.accento, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])).frame(width: t.width, height: t.height).offset(x: t.minX, y: t.minY)
             }
         }
         .frame(width: area.width, height: area.height, alignment: .topLeading)
@@ -95,7 +95,7 @@ private struct LineaLivella: View {
             Capsule().frame(width: 42, height: 1.5)
             Capsule().frame(width: 42, height: 1.5)
         }
-        .foregroundStyle(abs(angolo) < 1 ? Tema.verde : Tema.ambra)
+        .foregroundStyle(abs(angolo) < 1 ? Tema.verde : Tema.accento)
         .rotationEffect(.degrees(-angolo) + giro.angoloIcone)
         .shadow(color: .black.opacity(0.5), radius: 2)
     }
@@ -109,7 +109,7 @@ private struct Traguardo: View {
     var allineato: Bool
 
     var body: some View {
-        let colore = allineato ? Tema.verde : (centrato ? Tema.ambra : Color.white)
+        let colore = allineato ? Tema.verde : (centrato ? Tema.accento : Color.white)
         let punto = CGPoint(x: riquadro.midX, y: riquadro.midY)
         let anello = CGPoint(x: taglio.midX, y: taglio.midY)
         ZStack(alignment: .topLeading) {
@@ -120,7 +120,7 @@ private struct Traguardo: View {
             }
             .fill(Color.black.opacity(allineato ? 0 : 0.28), style: FillStyle(eoFill: true))
 
-            Angoli(braccio: 26)
+            Angoli(braccio: 28, raggio: 14)
                 .stroke(colore, style: StrokeStyle(lineWidth: allineato ? 4 : 2.5, lineCap: .round, lineJoin: .round))
                 .frame(width: max(1, riquadro.width), height: max(1, riquadro.height))
                 .offset(x: riquadro.minX, y: riquadro.minY)
