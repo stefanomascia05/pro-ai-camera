@@ -1,0 +1,41 @@
+name: Prova motore
+
+# Compila solo la cartella Core su macOS e pubblica i fogli di controllo nel ramo "prova-motore".
+on:
+  push:
+    branches: [main]
+    paths: ["ProAICamera/Core/**", "ProAICamera/Resources/**", "tools/prova/**", ".github/workflows/motore.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: motore
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  prova:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compila e prova
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          set +e
+          swiftc -O -swift-version 5 ProAICamera/Core/*.swift tools/prova/main.swift -o prova > "$RUNNER_TEMP/out/compilazione.txt" 2>&1
+          S=$?
+          grep -E "error:" "$RUNNER_TEMP/out/compilazione.txt" | sort -u | head -60
+          if [ $S -eq 0 ]; then ./prova tools/foto "$RUNNER_TEMP/out" ProAICamera/Resources/pose.json 2>&1 | tee "$RUNNER_TEMP/out/esito.txt"; fi
+          echo "commit=$GITHUB_SHA stato=$S" > "$RUNNER_TEMP/out/STATO.txt"
+      - name: Pubblica
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd "$RUNNER_TEMP/out"
+          git init -q -b prova-motore
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add -A && git commit -q -m "Prova ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" prova-motore

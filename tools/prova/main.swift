@@ -1,0 +1,256 @@
+// Prova del motore su macOS: genera fogli di controllo e misura aggancio, pose e tempi.
+import Foundation
+import CoreImage
+import CoreGraphics
+import CoreText
+import CoreVideo
+import ImageIO
+import UniformTypeIdentifiers
+import simd
+
+let cartella = CommandLine.arguments[1], uscita = CommandLine.arguments[2]
+try? FileManager.default.createDirectory(atPath: uscita, withIntermediateDirectories: true)
+let motore = Pellicola.condivisa
+
+func carica(_ n: String) -> CGImage {
+    let s = CGImageSourceCreateWithURL(URL(fileURLWithPath: cartella + "/" + n) as CFURL, nil)!
+    return CGImageSourceCreateImageAtIndex(s, 0, nil)!
+}
+func salva(_ i: CGImage, _ n: String, _ q: Double = 0.85) {
+    let d = CGImageDestinationCreateWithURL(URL(fileURLWithPath: uscita + "/" + n) as CFURL, UTType.jpeg.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(d, i, [kCGImageDestinationLossyCompressionQuality: q] as CFDictionary)
+    CGImageDestinationFinalize(d)
+}
+func tela(_ w: Int, _ h: Int) -> CGContext {
+    let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: Pellicola.p3, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    c.setFillColor(CGColor(gray: 0.08, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: w, height: h))
+    return c
+}
+func griglia(_ celle: [(String, CIImage)], colonne: Int, cella: CGSize, _ nome: String) {
+    let righe = (celle.count + colonne - 1) / colonne
+    let c = tela(Int(cella.width) * colonne, Int(cella.height) * righe)
+    for (i, (t, img)) in celle.enumerated() {
+        let x = CGFloat(i % colonne) * cella.width, y = CGFloat(righe - 1 - i / colonne) * cella.height
+        let e = img.extent
+        guard let cg = motore.contesto.createCGImage(img, from: e, format: .RGBA8, colorSpace: Pellicola.p3) else { print("render fallito", t); continue }
+        let k = min((cella.width - 12) / e.width, (cella.height - 34) / e.height)
+        let r = CGRect(x: x + (cella.width - e.width * k) / 2, y: y + 28, width: e.width * k, height: e.height * k)
+        c.interpolationQuality = .high
+        c.draw(cg, in: r)
+        Pellicola.scrivi(c, t, font: "HelveticaNeue", corpo: 15, colore: CGColor(gray: 0.9, alpha: 1), x: x + 8, y: y + 8)
+    }
+    salva(c.makeImage()!, nome)
+}
+
+// 1. Cubo: tempi e neutralità
+do {
+    let t0 = Date()
+    for l in Look.tutti { _ = Sviluppo(colore: Colore(), look: l, forza: 1).cubo(40) }
+    print(String(format: "cubo 40: %.1f ms l'uno", Date().timeIntervalSince(t0) * 1000 / Double(Look.tutti.count)))
+    var c = Colore(); c.calibrazione.rossoTinta = 0.6; c.calibrazione.bluSat = -0.5
+    let g = Sviluppo(colore: c, look: Look.tutti[0], forza: 1).applica(RGB(0.5, 0.5, 0.5))
+    print("grigio con calibrazione:", g)
+    for l in Look.tutti {
+        let s = Sviluppo(colore: Colore(), look: l, forza: 1)
+        var prima: Float = -1, ok = true
+        for i in 0...64 { let v = s.applica(RGB(repeating: Float(i) / 64)); let y = v.x * 0.3 + v.y * 0.6 + v.z * 0.1; if y < prima - 0.002 { ok = false }; prima = y }
+        let n = s.applica(RGB(0, 0, 0)), b = s.applica(RGB(1, 1, 1))
+        if !ok { print("NON MONOTONO:", l.nome) }
+        print(l.nome, "nero", n, "bianco", b)
+    }
+}
+
+let foto = ["gatto.jpg", "caffe.jpg", "razzo.jpg", "palazzo.jpg"]
+let dati = DatiScatto(data: Date(timeIntervalSince1970: 1798470000), dispositivo: "iPhone", focale: 24, diaframma: 1.78, tempo: 1 / 125.0, iso: 80)
+
+// 2. Look
+for f in ["gatto.jpg", "palazzo.jpg", "caffe.jpg"] {
+    let ci = CIImage(cgImage: carica(f))
+    let celle = Look.tutti.map { l -> (String, CIImage) in
+        var r = Ricetta(); r.look = l.id; r.effetti = l.effetti(da: Effetti())
+        return (l.nome, motore.rendi(ci, r, dati: dati))
+    }
+    griglia(celle, colonne: 5, cella: CGSize(width: 380, height: 300), "look-\(f)")
+}
+
+// 3. Effetti e regolazioni
+do {
+    let ci = CIImage(cgImage: carica("palazzo.jpg"))
+    var celle: [(String, CIImage)] = []
+    func prova(_ n: String, _ m: (inout Ricetta) -> Void) { var r = Ricetta(); m(&r); celle.append((n, motore.rendi(ci, r, dati: dati))) }
+    prova("originale") { _ in }
+    prova("grana 0,6") { $0.effetti.grana = 0.6 }
+    prova("grana 1 grossa") { $0.effetti.grana = 1; $0.effetti.granaGrossa = 1 }
+    prova("alone 1") { $0.effetti.alone = 1 }
+    prova("bagliore 1") { $0.effetti.bagliore = 1 }
+    prova("infiltrazione 1") { $0.effetti.infiltrazione = 1 }
+    prova("graffi 1") { $0.effetti.graffi = 1 }
+    prova("polvere 1") { $0.effetti.polvere = 1 }
+    prova("mosso 0,6") { $0.effetti.mosso = 0.6 }
+    prova("vignettatura 1") { $0.effetti.vignettatura = 1 }
+    prova("nitidezza 1") { $0.effetti.nitidezza = 1 }
+    prova("chiarezza 1") { $0.effetti.chiarezza = 1 }
+    prova("+1,5 EV") { $0.colore.esposizione = 1.5 }
+    prova("-1,5 EV") { $0.colore.esposizione = -1.5 }
+    prova("contrasto +1") { $0.colore.contrasto = 1 }
+    prova("contrasto -1") { $0.colore.contrasto = -1 }
+    prova("luci -1") { $0.colore.luci = -1 }
+    prova("ombre +1") { $0.colore.ombre = 1 }
+    prova("temperatura +1") { $0.colore.temperatura = 1 }
+    prova("temperatura -1") { $0.colore.temperatura = -1 }
+    prova("magenta +1") { $0.colore.verdeMagenta = 1 }
+    prova("saturazione +1") { $0.colore.saturazione = 1 }
+    prova("vividezza +1") { $0.colore.vividezza = 1 }
+    prova("verdi -> gialli") { $0.colore.bande[Tinta.verde.rawValue].tinta = -1; $0.colore.bande[Tinta.giallo.rawValue].tinta = -1 }
+    prova("raddrizza 8, specchio") { $0.geometria.raddrizza = 8; $0.geometria.specchio = true }
+    prova("ritaglio + quarto") { $0.geometria.quarti = 1; $0.geometria.ritaglio = CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.5) }
+    griglia(celle, colonne: 6, cella: CGSize(width: 330, height: 260), "effetti.jpg")
+}
+
+// 4. Cornici
+do {
+    var celle: [(String, CIImage)] = []
+    for f in ["palazzo.jpg", "gatto.jpg"] {
+        for c in Cornice.allCases {
+            var r = Ricetta(); r.cornice = c; r.timbroData = true; r.look = "meriggio"
+            if f == "gatto.jpg" { r.geometria.ritaglio = CGRect(x: 0.2, y: 0, width: 0.5, height: 1) }
+            celle.append(("\(c.nome)", motore.rendi(CIImage(cgImage: carica(f)), r, dati: dati)))
+        }
+    }
+    griglia(celle, colonne: 7, cella: CGSize(width: 330, height: 400), "cornici.jpg")
+}
+
+// 5. Inquadrature
+for f in foto {
+    let img = carica(f)
+    let W = img.width, H = img.height
+    let c = tela(W * 3, H)
+    for (k, rap) in [CGFloat(0.75), 0.8, 1.5].enumerated() {
+        let t0 = Date()
+        let e = Occhio.guarda(img, rapporto: rap)
+        let ms = Int(Date().timeIntervalSince(t0) * 1000)
+        c.draw(img, in: CGRect(x: k * W, y: 0, width: W, height: H))
+        let col = [CGColor(srgbRed: 0.3, green: 1, blue: 0.5, alpha: 1), CGColor(srgbRed: 1, green: 0.75, blue: 0.2, alpha: 1), CGColor(srgbRed: 0.4, green: 0.7, blue: 1, alpha: 1)]
+        for (i, q) in e.inquadrature.enumerated().reversed() {
+            let r = q.riquadro
+            c.setStrokeColor(col[i]); c.setLineWidth(i == 0 ? 9 : 4)
+            c.stroke(CGRect(x: CGFloat(k * W) + r.minX * CGFloat(W), y: (1 - r.maxY) * CGFloat(H), width: r.width * CGFloat(W), height: r.height * CGFloat(H)))
+        }
+        print(f, rap, ms, "ms", e.inquadrature.map { "\($0.titolo) \(String(format: "%.2f", $0.punti))" }, "consigli", e.consigli)
+        if k == 0 {
+            let s = e.scena
+            print("   volti", s.volti.count, "corpi", s.corpi.count, "animali", s.animali, "oggetti", s.oggetti.count, "attenzione", s.attenzione.count, "mappa", s.mappa?.w ?? 0, "orizzonte", s.orizzonte ?? -1, "incl", s.inclinazione, "luma", s.lumaMedia, "bruciati", s.bruciati, s.parole)
+        }
+    }
+    let mini = tela(W * 3 / 2, H / 2)
+    mini.interpolationQuality = .high
+    mini.draw(c.makeImage()!, in: CGRect(x: 0, y: 0, width: W * 3 / 2, height: H / 2))
+    salva(mini.makeImage()!, "inquadrature-\(f)")
+}
+
+// 6. Compositore con persone (scena costruita a mano)
+do {
+    func persona(_ volto: CGRect, _ corpo: CGRect?, sguardo: CGFloat = 0) -> Scena {
+        var s = Scena(); s.volti = [volto]; s.corpi = corpo.map { [$0] } ?? []; s.sguardo = sguardo; return s
+    }
+    let casi: [(String, Scena)] = [
+        ("figura intera", persona(CGRect(x: 0.46, y: 0.22, width: 0.07, height: 0.055), CGRect(x: 0.38, y: 0.18, width: 0.24, height: 0.66))),
+        ("busto, guarda a destra", persona(CGRect(x: 0.42, y: 0.3, width: 0.16, height: 0.13), CGRect(x: 0.28, y: 0.24, width: 0.44, height: 0.76), sguardo: 0.8)),
+        ("volto grande", persona(CGRect(x: 0.3, y: 0.3, width: 0.36, height: 0.30), nil)),
+        ("gruppo", { var s = Scena(); s.volti = [CGRect(x: 0.2, y: 0.35, width: 0.1, height: 0.08), CGRect(x: 0.45, y: 0.33, width: 0.1, height: 0.08), CGRect(x: 0.68, y: 0.36, width: 0.1, height: 0.08)]; s.corpi = [CGRect(x: 0.12, y: 0.32, width: 0.25, height: 0.6), CGRect(x: 0.38, y: 0.3, width: 0.25, height: 0.62), CGRect(x: 0.61, y: 0.33, width: 0.25, height: 0.6)]; return s }()),
+    ]
+    let c = tela(300 * casi.count, 430)
+    for (i, (n, s)) in casi.enumerated() {
+        let m = Compositore.migliori(Compositore.candidati(s, rapporto: 0.8), quante: 3)
+        let o = CGRect(x: CGFloat(i) * 300 + 6, y: 28, width: 288, height: 384)
+        func R(_ r: CGRect) -> CGRect { CGRect(x: o.minX + r.minX * o.width, y: o.minY + (1 - r.maxY) * o.height, width: r.width * o.width, height: r.height * o.height) }
+        c.setFillColor(CGColor(gray: 0.2, alpha: 1)); c.fill(o)
+        c.setFillColor(CGColor(gray: 0.45, alpha: 1)); s.corpi.forEach { c.fill(R($0)) }
+        c.setFillColor(CGColor(gray: 0.85, alpha: 1)); s.volti.forEach { c.fillEllipse(in: R($0)) }
+        for (j, q) in m.enumerated().reversed() {
+            c.setStrokeColor([CGColor(srgbRed: 0.3, green: 1, blue: 0.5, alpha: 1), CGColor(srgbRed: 1, green: 0.75, blue: 0.2, alpha: 1), CGColor(srgbRed: 0.4, green: 0.7, blue: 1, alpha: 1)][j]); c.setLineWidth(j == 0 ? 4 : 2)
+            c.stroke(R(q.riquadro))
+        }
+        Pellicola.scrivi(c, n, font: "HelveticaNeue", corpo: 14, colore: CGColor(gray: 0.9, alpha: 1), x: o.minX, y: 8)
+        print("compositore", n, m.map { "\($0.titolo) \(String(format: "%.2f", $0.punti)) \($0.riquadro)" })
+    }
+    salva(c.makeImage()!, "compositore.jpg")
+}
+
+// 7. Aggancio: finestra 3:4 che si muove e ingrandisce sopra una foto
+func buffer(_ img: CGImage, _ r: CGRect) -> CVPixelBuffer {
+    var b: CVPixelBuffer?
+    CVPixelBufferCreate(nil, 1080, 1440, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &b)
+    CVPixelBufferLockBaseAddress(b!, [])
+    let c = CGContext(data: CVPixelBufferGetBaseAddress(b!), width: 1080, height: 1440, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(b!),
+                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+    let k = 1080 / r.width
+    c.interpolationQuality = .high
+    c.draw(img, in: CGRect(x: -r.minX * k, y: 1440 - (CGFloat(img.height) - r.minY) * k, width: CGFloat(img.width) * k, height: CGFloat(img.height) * k))
+    CVPixelBufferUnlockBaseAddress(b!, [])
+    return b!
+}
+for f in foto {
+    let img = carica(f)
+    let H = CGFloat(img.height)
+    func finestra(_ t: CGFloat) -> CGRect {     // origine in alto a sinistra, pixel della foto
+        let h = H * (0.86 - 0.36 * t), w = h * 0.75
+        return CGRect(x: 120 + 380 * t, y: H * (0.04 + 0.22 * t), width: w, height: h)
+    }
+    let bersaglio = CGRect(x: 560, y: H * 0.30, width: H * 0.36, height: H * 0.45)
+    func vero(_ v: CGRect) -> CGRect { CGRect(x: (bersaglio.minX - v.minX) / v.width, y: (bersaglio.minY - v.minY) / v.height, width: bersaglio.width / v.width, height: bersaglio.height / v.height) }
+    let passi = 45
+    guard let a = Aggancio(fotogramma: buffer(img, finestra(0)), riquadro: vero(finestra(0))) else { print("aggancio non creato"); continue }
+    var maxErr: CGFloat = 0, falliti = 0, tempo = 0.0, ultimo = ""
+    for i in 1...passi {
+        let v = finestra(CGFloat(i) / CGFloat(passi)), b = buffer(img, v)
+        let t0 = Date()
+        if !a.aggiorna(b) { falliti += 1 }
+        tempo += Date().timeIntervalSince(t0)
+        let q = vero(v), r = a.riquadro
+        maxErr = max(maxErr, hypot(q.midX - r.midX, q.midY - r.midY))
+        ultimo = String(format: "scala %.3f invece di %.3f, centro %.3f,%.3f invece di %.3f,%.3f", r.width, q.width, r.midX, r.midY, q.midX, q.midY)
+    }
+    print(String(format: "aggancio %@: errore max %.3f, falliti %d/%d, %.1f ms; %@", f, maxErr, falliti, passi, tempo * 1000 / Double(passi), ultimo))
+}
+
+// 8. Pose: sagome e verifica degli angoli
+do {
+    let u = URL(fileURLWithPath: CommandLine.arguments[3])
+    let pose = try! JSONDecoder().decode([Posa].self, from: Data(contentsOf: u))
+    print(pose.count, "pose")
+    let col = 10, cw: CGFloat = 170, ch: CGFloat = 250
+    let c = tela(col * Int(cw), (pose.count + col - 1) / col * Int(ch))
+    let righe = (pose.count + col - 1) / col
+    var trovate = 0
+    for (i, p) in pose.enumerated() {
+        guard let s = DisegnoPosa.sagoma(p) else { continue }
+        let x = CGFloat(i % col) * cw, y = CGFloat(righe - 1 - i / col) * ch
+        let k = min((cw - 16) / s.campo.width, (ch - 40) / s.campo.height, 24)
+        c.draw(s.immagine, in: CGRect(x: x + (cw - s.campo.width * k) / 2, y: y + 28, width: s.campo.width * k, height: s.campo.height * k))
+        Pellicola.scrivi(c, p.nome, font: "HelveticaNeue", corpo: 12, colore: CGColor(gray: 0.8, alpha: 1), x: x + 6, y: y + 8)
+        // La sagoma, colorata come una persona, viene riconosciuta e riceve un punteggio alto?
+        if p.taglio == "intera", p.figure.count == 1 {
+            let t = CGContext(data: nil, width: 900, height: 1200, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            t.setFillColor(CGColor(srgbRed: 0.75, green: 0.8, blue: 0.85, alpha: 1)); t.fill(CGRect(x: 0, y: 0, width: 900, height: 1200))
+            let kk = min(800 / s.campo.width, 1050 / s.campo.height)
+            let r = CGRect(x: 450 - s.campo.width * kk / 2, y: 60, width: s.campo.width * kk, height: s.campo.height * kk)
+            t.saveGState(); t.clip(to: r, mask: s.immagine); t.setFillColor(CGColor(srgbRed: 0.55, green: 0.36, blue: 0.27, alpha: 1)); t.fill(r); t.restoreGState()
+            var b: CVPixelBuffer?
+            CVPixelBufferCreate(nil, 900, 1200, kCVPixelFormatType_32BGRA, nil, &b)
+            CVPixelBufferLockBaseAddress(b!, [])
+            let bc = CGContext(data: CVPixelBufferGetBaseAddress(b!), width: 900, height: 1200, bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(b!), space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+            bc.draw(t.makeImage()!, in: CGRect(x: 0, y: 0, width: 900, height: 1200))
+            CVPixelBufferUnlockBaseAddress(b!, [])
+            let q = ConfrontoPosa.persone(b!)
+            if !q.isEmpty {
+                trovate += 1
+                let giusto = ConfrontoPosa.confronta(p, specchio: false, q) ?? 0
+                let altre = pose.filter { $0.id != p.id && $0.figure.count == 1 && $0.taglio == "intera" }.map { ConfrontoPosa.confronta($0, specchio: false, q) ?? 0 }
+                print("posa \(p.nome): \(Int(giusto * 100))% (media delle altre \(Int(altre.reduce(0, +) / Double(max(1, altre.count)) * 100))%)")
+            }
+        }
+    }
+    print("sagome riconosciute come persone:", trovate)
+    salva(c.makeImage()!, "pose.jpg")
+}
