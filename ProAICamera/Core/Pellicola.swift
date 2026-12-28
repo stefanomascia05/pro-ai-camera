@@ -72,7 +72,11 @@ final class Pellicola {
             img = g.applyingFilter("CISRGBToneCurveToLinear").cropped(to: e)
         }
         if r.timbroData && r.cornice != .bianco { img = timbro(img, dati.data) }
-        if o.conCornice { img = cornice(img, r, dati) }
+        if o.conCornice && r.cornice != .nessuna {
+            // La foto si calcola prima di montarla: la cornice non deve dipendere da come Core Image semplifica la catena.
+            if e.width * e.height < 30_000_000, let f = fissa(img) { img = f }
+            img = cornice(img, r, dati)
+        }
         return img
     }
 
@@ -251,10 +255,17 @@ final class Pellicola {
     }
 
     private func somma(_ sopra: CIImage, _ sotto: CIImage) -> CIImage {
-        // La somma raddoppia anche l'alfa: va riportato a 1, altrimenti l'immagine si scurisce.
+        // La somma porta l'alfa a 2 e CIColorMatrix divide i colori per l'alfa: il fattore 2 li rimette a posto.
+        // Niente settingAlphaOne: su iOS fa trattare la foto come opaca anche fuori dai bordi e copre le cornici.
         sopra.applyingFilter("CIAdditionCompositing", parameters: [kCIInputBackgroundImageKey: sotto])
             .cropped(to: sotto.extent)
-            .settingAlphaOne(in: sotto.extent)
+            .applyingFilter("CIColorMatrix", parameters: [
+                "inputRVector": CIVector(x: 2, y: 0, z: 0, w: 0),
+                "inputGVector": CIVector(x: 0, y: 2, z: 0, w: 0),
+                "inputBVector": CIVector(x: 0, y: 0, z: 2, w: 0),
+                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0.5),
+            ])
+            .cropped(to: sotto.extent)
     }
 
     /// Alone rossastro attorno alle luci forti, come sulla pellicola senza strato antialo.

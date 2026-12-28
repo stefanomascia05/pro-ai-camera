@@ -5,7 +5,7 @@ App per iPhone (iOS 18 o successivo) che trova l'inquadratura, guida lo scatto e
 - **Trova lo scatto**: Vision analizza la scena, un compositore propone fino a tre inquadrature e il riquadro resta agganciato mentre ti muovi. Porti il punto nell'anello e scatti.
 - **Pose**: 38 sagome con confronto dal vivo della posizione del corpo.
 - **Pro**: tempo, ISO, luce, bianco, fuoco, istogramma, RAW e ProRAW dove il telefono li offre.
-- **Sviluppo**: 17 look, curve, tinte, ruote, primari, grana, alone, bagliore, polvere, graffi, cornici e data. L'originale non viene mai modificato.
+- **Sviluppo**: 24 look, curve, tinte, ruote, primari, grana, alone, bagliore, polvere, graffi, cornici e data. L'originale non viene mai modificato.
 
 ## Com'è fatto
 

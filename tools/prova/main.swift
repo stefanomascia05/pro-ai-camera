@@ -165,6 +165,10 @@ do {
             if f == "gatto.jpg" { r.geometria.ritaglio = CGRect(x: 0.2, y: 0, width: 0.5, height: 1) }
             celle.append(("\(c.nome)", motore.rendi(CIImage(cgImage: carica(f)), r, dati: dati)))
         }
+        for c in Cornice.allCases {     // senza data, con alone e vignettatura, passando dal buffer come nell'editor
+            var r = Ricetta(); r.cornice = c; r.look = "litorale"; r.effetti = Look.trova("litorale").effetti(da: Effetti())
+            celle.append(("\(c.nome) senza data", motore.fissa(motore.rendi(CIImage(cgImage: carica(f)), r, dati: dati))!))
+        }
     }
     griglia(celle, colonne: 7, cella: CGSize(width: 330, height: 400), "cornici.jpg")
 }

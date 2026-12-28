@@ -32,10 +32,10 @@ fi
 if [ "$PARTE" != "camera" ]; then
   mkdir -p "$RUNNER_TEMP/miste" && cp "$FOTO"/*.jpg "$RUNNER_TEMP/miste/" && cp raw/lineare.dng "$RUNNER_TEMP/miste/z1.dng" 2>/dev/null
   schermo libreria 50 -foto "$P" -importa "$RUNNER_TEMP/miste"
-  schermo raw 26 -foto "$P" -importa "$RUNNER_TEMP/miste" -scheda look -indice 0
+  schermo raw 45 -foto "$P" -importa "$RUNNER_TEMP/miste" -scheda look -indice 0
   schermo raw-luce 26 -foto "$P" -importa "$RUNNER_TEMP/miste" -scheda luce -indice 0
   i=1
-  for s in look colore effetti ritaglio cornice; do schermo "ed-$s" 18 -foto "$P" -importa "$RUNNER_TEMP/miste" -scheda $s -indice $i; i=$((i % 4 + 1)); done
+  for s in look colore effetti ritaglio cornice; do schermo "ed-$s" 22 -foto "$P" -importa "$RUNNER_TEMP/miste" -scheda $s -indice $i; i=$((i % 4 + 1)); done
 fi
 xcrun simctl spawn "$DEV" log show --last 12m --predicate 'process == "ProAICamera" AND messageType >= 16' --style compact 2>/dev/null | tail -80 > "$OUT/registro.txt"
 ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i proai && cp ~/Library/Logs/DiagnosticReports/*roAI* "$OUT/" 2>/dev/null
