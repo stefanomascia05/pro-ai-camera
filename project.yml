@@ -24,6 +24,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.stefanomascia.proaicamera
         PRODUCT_NAME: ProAICamera
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_OBJC_BRIDGING_HEADER: ProAICamera/Core/Ponte.h
     info:
       path: ProAICamera/Info.plist
       properties:

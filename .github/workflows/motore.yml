@@ -24,7 +24,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/out"
           set +e
-          swiftc -O -swift-version 5 ProAICamera/Core/*.swift tools/prova/main.swift -o prova > "$RUNNER_TEMP/out/compilazione.txt" 2>&1
+          clang -O2 -c ProAICamera/Core/inseguitore.c -o inseguitore.o && swiftc -O -swift-version 5 -import-objc-header ProAICamera/Core/Ponte.h inseguitore.o ProAICamera/Core/*.swift tools/prova/main.swift -o prova > "$RUNNER_TEMP/out/compilazione.txt" 2>&1
           S=$?
           grep -E "error:" "$RUNNER_TEMP/out/compilazione.txt" | sort -u | head -60
           if [ $S -eq 0 ]; then ./prova tools/foto "$RUNNER_TEMP/out" ProAICamera/Resources/pose.json 2>&1 | tee "$RUNNER_TEMP/out/esito.txt"; fi
