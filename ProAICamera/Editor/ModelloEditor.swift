@@ -104,7 +104,7 @@ final class ModelloEditor {
                 filtro.exposure = prima ? 0 : r.colore.esposizione
                 s = filtro.outputImage.map { $0.transformed(by: CGAffineTransform(translationX: -$0.extent.minX, y: -$0.extent.minY)) }
             }
-            let img = s.map { Pellicola.condivisa.rendi($0, r, dati: d, o) }
+            let img = s.flatMap { Pellicola.condivisa.fissa(Pellicola.condivisa.rendi($0, r, dati: d, o)) }
             await MainActor.run {
                 if let img {
                     self.resa = img

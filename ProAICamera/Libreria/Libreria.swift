@@ -14,17 +14,13 @@ struct Libreria: View {
     @State private var messaggio: String?
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if archivio.foto.isEmpty && archivio.inArrivo == 0 { vuota } else { griglia }
-            }
-            .background(Color.black.ignoresSafeArea())
-            .navigationTitle(scegliendo ? (scelte.isEmpty ? "Seleziona" : "\(scelte.count) selezionate") : "Le tue foto")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { barra }
-            .safeAreaInset(edge: .bottom) { if scegliendo { azioni } }
-            .overlay(alignment: .top) { if let messaggio { Avviso(testo: messaggio).padding(.top, 8) } }
+        VStack(spacing: 0) {
+            testata
+            if archivio.foto.isEmpty && archivio.inArrivo == 0 { vuota } else { griglia }
+            if scegliendo { azioni }
         }
+        .background(Color.black.ignoresSafeArea())
+        .overlay(alignment: .top) { if let messaggio { Avviso(testo: messaggio).padding(.top, 58) } }
         .onChange(of: daImportare) { _, v in if !v.isEmpty { importa(v) } }
         .fullScreenCover(item: $aperta) { VistaEditor(foto: $0) }
         .confirmationDialog(scelte.count == 1 ? "Eliminare questa foto dall'app?" : "Eliminare \(scelte.count) foto dall'app?", isPresented: $chiedeElimina, titleVisibility: .visible) {
@@ -41,20 +37,35 @@ struct Libreria: View {
         }
     }
 
-    @ToolbarContentBuilder private var barra: some ToolbarContent {
-        ToolbarItem(placement: .cancellationAction) {
-            if scegliendo {
-                Button("Annulla") { scegliendo = false; scelte = [] }
-            } else {
-                Button { chiudi() } label: { Label("Fotocamera", systemImage: "camera") }
+    private var testata: some View {
+        ZStack {
+            Text(scegliendo ? (scelte.isEmpty ? "Seleziona" : (scelte.count == 1 ? "1 selezionata" : "\(scelte.count) selezionate")) : "Le tue foto")
+                .font(.system(size: 17, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 4) {
+                if scegliendo {
+                    testo("Annulla") { scegliendo = false; scelte = [] }
+                    Spacer()
+                } else {
+                    Button { chiudi() } label: { Image(systemName: "camera").font(.system(size: 18, weight: .medium)).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                        .accessibilityLabel("Torna alla fotocamera")
+                    Spacer()
+                    PhotosPicker(selection: $daImportare, maxSelectionCount: 30, matching: .images, preferredItemEncoding: .current) {
+                        Image(systemName: "plus").font(.system(size: 19, weight: .medium)).frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("Importa da Foto")
+                    if !archivio.foto.isEmpty { testo("Seleziona") { scegliendo = true } }
+                }
             }
         }
-        ToolbarItemGroup(placement: .primaryAction) {
-            if !scegliendo {
-                PhotosPicker(selection: $daImportare, maxSelectionCount: 30, matching: .images, preferredItemEncoding: .current) { Label("Importa", systemImage: "plus") }
-                if !archivio.foto.isEmpty { Button("Seleziona") { scegliendo = true } }
-            }
-        }
+        .foregroundStyle(.white)
+        .buttonStyle(.plain)
+        .padding(.horizontal, 10)
+        .frame(height: 50)
+    }
+
+    private func testo(_ t: String, _ a: @escaping () -> Void) -> some View {
+        Button(action: a) { Text(t).font(.system(size: 16)).padding(.horizontal, 6).frame(height: 44).contentShape(Rectangle()) }
     }
 
     private var griglia: some View {
@@ -96,7 +107,7 @@ struct Libreria: View {
         .font(.system(size: 16, weight: .medium))
         .padding(.horizontal, 22)
         .padding(.vertical, 6)
-        .background(.bar)
+        .background(Tema.pannello)
     }
 
     private func tocca(_ f: Foto) {

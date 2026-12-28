@@ -3,6 +3,7 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 import CoreGraphics
 import CoreText
+import CoreVideo
 import ImageIO
 
 /// Costruisce l'immagine finale: geometria → colore → effetti → cornice. Tutto con Core Image, senza kernel compilati.
@@ -72,6 +73,18 @@ final class Pellicola {
         if r.timbroData && r.cornice != .bianco { img = timbro(img, dati.data) }
         if o.conCornice { img = cornice(img, r, dati) }
         return img
+    }
+
+    /// Calcola l'immagine una volta sola in un buffer sulla GPU: poi zoom e spostamenti non rifanno tutta la catena.
+    func fissa(_ img: CIImage) -> CIImage? {
+        let e = img.extent.integral
+        guard e.width >= 1, e.height >= 1, e.width < 9000, e.height < 9000 else { return nil }
+        var b: CVPixelBuffer?
+        CVPixelBufferCreate(nil, Int(e.width), Int(e.height), kCVPixelFormatType_32BGRA,
+                            [kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary, kCVPixelBufferMetalCompatibilityKey: true] as CFDictionary, &b)
+        guard let b else { return nil }
+        contesto.render(img, to: b, bounds: e, colorSpace: Self.p3)
+        return CIImage(cvPixelBuffer: b, options: [.colorSpace: Self.p3])
     }
 
     // MARK: Geometria

@@ -327,7 +327,7 @@ enum Compositore {
         if let ev = esposizione(s) {
             c.append(ev < 0 ? "Scurisci di \(numero(-ev)) EV" : "Schiarisci di \(numero(ev)) EV")
         }
-        if abs(s.inclinazione) > 1.2 && abs(s.inclinazione) < 20 { c.append("Raddrizza l'orizzonte") }
+        if abs(s.inclinazione) > 2 && abs(s.inclinazione) < 20 { c.append("Raddrizza l'orizzonte") }
         if let g = sog {
             let persona = g.tipo == .persona || g.tipo == .gruppo
             if persona, g.rect.maxY > 0.985, g.rect.height > 0.86, (g.volto?.height ?? 0) < 0.2 {

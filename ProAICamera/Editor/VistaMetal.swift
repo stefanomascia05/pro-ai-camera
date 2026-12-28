@@ -63,7 +63,7 @@ struct VistaMetal: UIViewRepresentable {
                 let t = CGAffineTransform(translationX: -i.extent.minX, y: -i.extent.minY)
                     .concatenating(CGAffineTransform(scaleX: k, y: k))
                     .concatenating(CGAffineTransform(translationX: x.rounded(), y: y.rounded()))
-                tela = i.transformed(by: t, highQualityDownsample: k < 0.6).composited(over: tela).cropped(to: area)
+                tela = i.transformed(by: t).composited(over: tela).cropped(to: area)
             }
             let dest = CIRenderDestination(width: Int(area.width), height: Int(area.height), pixelFormat: v.colorPixelFormat, commandBuffer: b) { d.texture }
             dest.colorSpace = Pellicola.p3

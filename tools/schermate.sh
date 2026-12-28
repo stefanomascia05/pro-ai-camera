@@ -23,13 +23,14 @@ schermo camera 14 -foto "$P"
 schermo guarda 40 -foto "$P" -prova guarda
 xcrun simctl terminate "$DEV" $B
 xcrun simctl launch "$DEV" $B -foto "$P" -prova allinea -salvaInFoto NO; for i in 1 2 3 4 5 6; do sleep 8; xcrun simctl io "$DEV" screenshot --type=jpeg "$OUT/s-allinea$i.jpg" >/dev/null 2>&1; done
-schermo pro 12 -foto "$P" -prova pro
-schermo posa 12 -foto "$FOTO/caffe.jpg" -prova posa -posa fianco
-schermo pose 12 -foto "$FOTO/caffe.jpg" -prova pose
-schermo impostazioni 10 -foto "$P" -prova impostazioni
+schermo formato 14 -foto "$P" -formato 4:5
+schermo pro 16 -foto "$P" -prova pro
+schermo posa 18 -foto "$FOTO/caffe.jpg" -prova posa -posa fianco
+schermo pose 16 -foto "$FOTO/caffe.jpg" -prova pose
+schermo impostazioni 16 -foto "$P" -prova impostazioni
 schermo libreria 40 -foto "$P" -importa "$FOTO"
 i=0
-for s in look luce colore effetti ritaglio cornice; do schermo "ed-$s" 14 -foto "$P" -importa "$FOTO" -scheda $s -indice $((i % 4)); i=$((i+1)); done
+for s in look luce colore effetti ritaglio cornice; do schermo "ed-$s" 18 -foto "$P" -importa "$FOTO" -scheda $s -indice $((i % 4)); i=$((i+1)); done
 xcrun simctl spawn "$DEV" log show --last 12m --predicate 'process == "ProAICamera" AND messageType >= 16' --style compact 2>/dev/null | tail -80 > "$OUT/registro.txt"
 ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i proai && cp ~/Library/Logs/DiagnosticReports/*roAI* "$OUT/" 2>/dev/null
 rm -f "$OUT"/err-*.txt; find "$OUT" -name 'log-*.txt' -size 0 -delete; true

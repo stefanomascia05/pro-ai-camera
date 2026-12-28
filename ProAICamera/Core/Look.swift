@@ -110,13 +110,13 @@ struct Look: Identifiable, Hashable {
             c.bande[Tinta.rosso.rawValue] = BandaColore(tinta: 0.10, saturazione: 0.12, luce: 0)
             c.bande[Tinta.verde.rawValue] = BandaColore(tinta: 0.40, saturazione: -0.12, luce: -0.05)
         },
-        crea("pellicola-corta", "Sviluppo spinto", "Contrasto alto, argento a vista", grana: 0.50, vignettatura: 0.15) { c in
+        crea("pellicola-corta", "Spinto", "Contrasto alto, argento a vista", grana: 0.50, vignettatura: 0.15) { c in
             c.curve.luce = punti((0, 0), (0.25, 0.16), (0.5, 0.505), (0.75, 0.855), (1, 1))
             c.saturazione = -0.48
             c.ruotaOmbre = Ruota(tinta: 0.50, forza: 0.12, luce: 0)
             c.ruotaLuci = Ruota(tinta: 0.22, forza: 0.12, luce: 0)
         },
-        crea("processo-incrociato", "Bagno sbagliato", "Verdi acidi e ombre blu", grana: 0.28, vignettatura: 0.25) { c in
+        crea("processo-incrociato", "Incrociato", "Verdi acidi e ombre blu", grana: 0.28, vignettatura: 0.25) { c in
             c.curve.rosso = punti((0, 0), (0.25, 0.16), (0.5, 0.53), (0.75, 0.86), (1, 1))
             c.curve.verde = punti((0, 0), (0.25, 0.22), (0.5, 0.555), (0.75, 0.84), (1, 0.99))
             c.curve.blu = punti((0, 0.15), (0.5, 0.48), (1, 0.80))
