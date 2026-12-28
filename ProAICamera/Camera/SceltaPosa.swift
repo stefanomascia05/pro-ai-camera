@@ -92,23 +92,23 @@ struct Impostazioni: View {
         NavigationStack {
             Form {
                 Section("Mirino") {
-                    Picker(selection: $griglia) { ForEach(Griglia.allCases) { Text($0.nome).tag($0) } } label: { Voce("Griglia", "grid", .gray) }
-                    Toggle(isOn: $livella) { Voce("Livella", "level.fill", .orange) }
+                    Picker(selection: $griglia) { ForEach(Griglia.allCases) { Text($0.nome).tag($0) } } label: { Voce("Griglia", "grid", .gray) }.tint(.secondary)
+                    Toggle(isOn: $livella) { Voce("Livella", "level.fill", .orange) }.tint(Tema.verde)
                 }
                 Section {
-                    Toggle(isOn: $zoomAutomatico) { Voce("Zoom automatico sul riquadro", "plus.magnifyingglass", .blue) }
-                    Toggle(isOn: $scattoAutomatico) { Voce("Scatta quando sei allineato", "camera.shutter.button.fill", .green) }
+                    Toggle(isOn: $zoomAutomatico) { Voce("Zoom automatico sul riquadro", "plus.magnifyingglass", .blue) }.tint(Tema.verde)
+                    Toggle(isOn: $scattoAutomatico) { Voce("Scatta quando sei allineato", "camera.shutter.button.fill", .green) }.tint(Tema.verde)
                 } header: { Text("Trova lo scatto") } footer: { Text("L'analisi avviene tutta sull'iPhone, anche senza internet.") }
                 Section {
-                    Toggle(isOn: $altaRisoluzione) { Voce("Massima risoluzione", "square.arrowtriangle.4.outward", .indigo) }
-                    Toggle(isOn: $selfieSpecchiato) { Voce("Selfie come allo specchio", "person.crop.square", .pink) }
+                    Toggle(isOn: $altaRisoluzione) { Voce("Massima risoluzione", "square.arrowtriangle.4.outward", .indigo) }.tint(Tema.verde)
+                    Toggle(isOn: $selfieSpecchiato) { Voce("Selfie come allo specchio", "person.crop.square", .pink) }.tint(Tema.verde)
                 } header: { Text("Scatto") } footer: { Text("La massima risoluzione crea file molto più pesanti.") }
                 Section {
-                    Toggle(isOn: $salvaInFoto) { Voce("Copia ogni scatto in Foto", "photo.on.rectangle.angled", .teal) }
+                    Toggle(isOn: $salvaInFoto) { Voce("Copia ogni scatto in Foto", "photo.on.rectangle.angled", .teal) }.tint(Tema.verde)
                     Picker(selection: $esportaJPEG) {
                         Text("HEIC").tag(false)
                         Text("JPEG").tag(true)
-                    } label: { Voce("Formato dei file", "doc.fill", .brown) }
+                    } label: { Voce("Formato dei file", "doc.fill", .brown) }.tint(.secondary)
                 } header: { Text("Salvataggio") } footer: { Text("L'originale completo resta sempre nell'app, anche fuori dal ritaglio.") }
             }
             .navigationTitle("Impostazioni")
@@ -116,7 +116,6 @@ struct Impostazioni: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Chiudi", systemImage: "xmark") { chiudi() } } }
             .onChange(of: altaRisoluzione) { cam.configura() }
         }
-        .tint(Tema.verde)
         .preferredColorScheme(.dark)
     }
 }

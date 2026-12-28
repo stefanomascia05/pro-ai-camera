@@ -523,7 +523,7 @@ struct PannelloEffetti: View {
         voce("Grana", "circle.hexagongrid.fill", \.effetti.grana), voce("Misura grana", "circle.grid.2x2.fill", \.effetti.granaGrossa, base: 0.35), voce("Alone", "sun.haze.fill", \.effetti.alone), voce("Bagliore", "light.max", \.effetti.bagliore),
         voce("Luce infiltrata", "sun.horizon.fill", \.effetti.infiltrazione), voce("Polvere", "aqi.medium", \.effetti.polvere), voce("Graffi", "scribble", \.effetti.graffi),
         voce("Vignettatura", "smallcircle.filled.circle", \.effetti.vignettatura), voce("Mosso", "wind", \.effetti.mosso),
-        Regolazione(nome: "Verso del mosso", simbolo: "angle", campo: \.effetti.mossoAngolo, intervallo: -90...90, passo: 2, formato: { "\(Int($0.rounded()))°" }),
+        Regolazione(nome: "Verso del mosso", simbolo: "angle", campo: \.effetti.mossoAngolo, intervallo: -90...90, passo: 2, formato: { "\(Int($0.rounded()))°".replacingOccurrences(of: "-", with: "−") }),
     ]
 
     var body: some View {
@@ -553,7 +553,7 @@ struct PannelloRitaglio: View {
         VStack(spacing: 6) {
             Ghiera(valore: Binding(get: { Double(m.ricetta.geometria.raddrizza) }, set: { m.ricetta.geometria.raddrizza = Float($0) }),
                    intervallo: -30...30, passo: 0.5, base: 0, ognuno: 10, etichetta: "Raddrizza",
-                   testo: { String(format: "%.1f°", $0).replacingOccurrences(of: ".", with: ",") }) { m.registra() }
+                   testo: { String(format: "%.1f°", $0).replacingOccurrences(of: ".", with: ",").replacingOccurrences(of: "-", with: "−") }) { m.registra() }
                 .padding(.horizontal, 24)
                 .padding(.top, 8)
             ScrollView(.horizontal, showsIndicators: false) {

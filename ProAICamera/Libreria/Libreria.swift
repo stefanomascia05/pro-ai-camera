@@ -102,7 +102,7 @@ struct Libreria: View {
             Text("Scatta con la fotocamera o importa una foto da modificare.")
         } actions: {
             PhotosPicker("Importa da Foto", selection: $daImportare, maxSelectionCount: 30, matching: .images, preferredItemEncoding: .current)
-                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).foregroundStyle(.black)
+                .buttonStyle(.borderedProminent).tint(Tema.accento).buttonBorderShape(.capsule).foregroundStyle(.black)
         }
     }
 

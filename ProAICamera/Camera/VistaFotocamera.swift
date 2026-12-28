@@ -276,7 +276,7 @@ struct VistaFotocamera: View {
             }
             Text(cam.fuocoBloccato ? "Bloccato" : (abs(evTocco) > 0.05 ? (evTocco > 0 ? "+" : "−") + Compositore.numero(Double(abs(evTocco))) + " EV" : "Tocca ancora per bloccare"))
                 .font(.system(size: 13, weight: .semibold)).monospacedDigit().foregroundStyle(Tema.accento).fixedSize()
-                .padding(.horizontal, 10).padding(.vertical, 4).background(.black.opacity(0.45), in: Capsule()).offset(y: 60)
+                .padding(.horizontal, 10).padding(.vertical, 4).background(.black.opacity(0.65), in: Capsule()).offset(y: 60)
         }
         .animation(.easeInOut(duration: 0.15), value: cam.lettura.cercaFuoco)
         .transition(.scale(scale: 1.35).combined(with: .opacity))
@@ -302,7 +302,7 @@ struct VistaFotocamera: View {
             Text("Consenti l'accesso in Impostazioni per inquadrare e scattare.")
         } actions: {
             Button("Apri Impostazioni") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }
-                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).foregroundStyle(.black)
+                .buttonStyle(.borderedProminent).tint(Tema.accento).buttonBorderShape(.capsule).foregroundStyle(.black)
         }
     }
 

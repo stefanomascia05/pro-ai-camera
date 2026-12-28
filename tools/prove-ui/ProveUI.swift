@@ -134,8 +134,11 @@ final class ProveUI: XCTestCase {
             tocca(bottone("Torna alla fotocamera"), "torna"); pausa(2)
             tocca(bottone("Le tue foto"), "libreria")
         }
-        f.firstMatch.press(forDuration: 1.2); pausa(1.5); scatto("menu-foto")
-        tocca(bottone("Elimina"), "elimina dal menu"); pausa(1.5); scatto("conferma")
+        let prima = f.count
+        f.firstMatch.press(forDuration: 2.5); pausa(1.5); scatto("menu-foto")
+        tocca(bottone("Elimina"), "elimina dal menu"); pausa(2); scatto("conferma")
+        tocca(bottone("Elimina"), "conferma"); pausa(4)
+        verifica(f.count == prima - 1, "la foto è sparita: \(prima) → \(f.count)")
     }
 
     func testEditor() {
@@ -148,7 +151,7 @@ final class ProveUI: XCTestCase {
 
         // RAW
         tocca(celle.element(boundBy: 0), "apri il RAW")
-        verifica(bottone("Stai modificando il RAW").waitForExistence(timeout: 90), "il RAW si apre"); pausa(8); scatto("raw")
+        verifica(bottone("Stai modificando il RAW").waitForExistence(timeout: 240), "il RAW si apre"); pausa(8); scatto("raw")
         tocca(bottone("Ambra"), "look Ambra"); pausa(3); scatto("raw-look"); gira(60); pausa(1)
         tocca(bottone("Luce"), "luce"); gira(-90); pausa(2); scatto("luce")
         tocca(bottone("Contrasto"), "contrasto"); gira(-60); tocca(bottone("Alte luci"), "alte luci"); gira(80); pausa(1.5); scatto("luce-2")
@@ -161,7 +164,7 @@ final class ProveUI: XCTestCase {
         pausa(1.5); scatto("curve")
         tocca(bottone("Annulla"), "annulla"); tocca(bottone("Ripeti"), "ripeti")
         tocca(bottone("Esporta"), "esporta"); tocca(bottone("Salva in Foto"), "salva in Foto")
-        verifica(app.staticTexts["Salvata in Foto"].waitForExistence(timeout: 120), "il RAW modificato si salva in Foto")
+        verifica(app.staticTexts["Salvata in Foto"].waitForExistence(timeout: 240), "il RAW modificato si salva in Foto"); scatto("salvata")
         tocca(bottone("Salva e chiudi"), "salva e chiudi"); pausa(3)
 
         // Le modifiche restano?
@@ -190,8 +193,9 @@ final class ProveUI: XCTestCase {
         // Selezione ed eliminazione
         tocca(bottone("Seleziona"), "seleziona"); tocca(celle.element(boundBy: 3), "foto 4"); tocca(celle.element(boundBy: 4), "foto 5"); pausa(1); scatto("selezione")
         tocca(bottone("Elimina"), "elimina"); pausa(1.5); scatto("conferma")
-        let conferme = app.buttons.matching(NSPredicate(format: "label == 'Elimina'"))
-        tocca(conferme.element(boundBy: max(0, conferme.count - 1)), "conferma"); pausa(2)
+        // Due pulsanti "Elimina": quello del riquadro di conferma e il cestino nella barra in basso.
+        let conferme = app.buttons.matching(NSPredicate(format: "label == 'Elimina'")).allElementsBoundByIndex.sorted { $0.frame.midY < $1.frame.midY }
+        if let c = conferme.first { tocca(c, "conferma") }; pausa(4)
         verifica(celle.count == 3, "dopo l'eliminazione restano \(celle.count) foto")
         scatto("libreria-dopo")
     }

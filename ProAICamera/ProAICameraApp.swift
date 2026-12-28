@@ -17,7 +17,7 @@ struct ProAICameraApp: App {
                 .environment(archivio)
                 .environment(mieiLook)
                 .preferredColorScheme(.dark)
-                .tint(Tema.accento)
+                .tint(.white)     // icone e menu bianchi come nelle app di sistema; il giallo solo dove qualcosa è attivo
         }
     }
 }

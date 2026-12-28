@@ -243,6 +243,9 @@ struct VistaEditor: View {
 
     private func avvisa(_ t: String, _ secondi: Double = 1.8) {
         withAnimation { messaggio = t }
+        #if targetEnvironment(simulator)
+        let secondi = Prova.valore("importa") == nil ? secondi : 15     // le prove leggono lo schermo con calma
+        #endif
         Task {
             try? await Task.sleep(for: .seconds(secondi))
             if messaggio == t { withAnimation { messaggio = nil } }

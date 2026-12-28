@@ -11,10 +11,15 @@
 `Documents/Foto/<uuid>/` contiene `originale.*`, `foto.json` (con la `Ricetta`) e `miniatura.jpg`. I look salvati stanno in `Documents/look.json`. Si leggono con `JSONTollerante`: i campi nuovi devono avere un valore di default nella struct; quelli esistenti non vanno rinominati.
 
 ## Build e prove
-- Push su `main` → workflow `Build IPA`: `.ipa` nel ramo `builds` (controlla `BUILD.txt`), workflow `Schermate`: immagini dal simulatore nel rami `prova-app-camera` e `prova-app-editor`.
+- Push su `main` → workflow `Build IPA`: `.ipa` nel ramo `builds` (controlla `BUILD.txt`), workflow `Prove nel simulatore`: `tools/prove-ui/ProveUI.swift` usa l'app con tocchi veri (fotocamera, allineamento, libreria, editor) e pubblica `diario.txt` e schermate nei rami `prova-app-camera`, `prova-app-libreria`, `prova-app-editor`. Nel diario cerca `ERRORE`, `MANCA`, `INTOPPO`.
 - Modifiche a `Core` → workflow `Prova motore`: fogli di look, effetti, cornici, inquadrature, errore dell'aggancio e pose nel ramo `prova-motore`.
-- Usa i runner `macos-26-intel`: gli altri restano spesso in coda.
+- I runner `macos-26-intel` partono subito ma sono lenti (editor ~20 minuti). I `macos-26` sono molto più veloci, ma a volte restano in coda: si avviano a mano con l'input `runner` e scrivono nei rami con `-arm` in fondo.
 - Nel simulatore non c'è fotocamera: `FotocameraFinta` usa una foto. Fotocamera vera, RAW, zoom tra obiettivi e livella si provano solo su iPhone.
+
+## Aspetto
+- Stile delle app Apple su iOS 26: pannelli in `.vetro(in:)`, `PulsanteTondo`, `Segmenti`, controlli di sistema. Tinta generale bianca; `Tema.accento` (giallo) solo per ciò che è attivo, `Tema.verde` per allineato e interruttori.
+- Nella libreria la griglia resta in cima finché l'utente non scorre (`grigliaFerma`): senza, la prima fila finiva sotto la barra.
+- L'editor disegna fuori dal thread principale (`TelaMetal`), tenendo solo l'ultima richiesta.
 
 ## Punti delicati
 - Coordinate sempre normalizzate con origine in alto a sinistra; `Giro` converte tra anteprima verticale e immagine dritta.
