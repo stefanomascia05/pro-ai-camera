@@ -1,10 +1,9 @@
 import SwiftUI
 import AVFoundation
 
-/// Immagine dal vivo. Converte i tocchi nelle coordinate che servono alla messa a fuoco.
+/// Immagine dal vivo.
 struct Anteprima: UIViewRepresentable {
     let sessione: AVCaptureSession
-    var convertitore: (@escaping (CGPoint) -> CGPoint) -> Void
 
     final class Vista: UIView {
         override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
@@ -20,7 +19,6 @@ struct Anteprima: UIViewRepresentable {
         v.backgroundColor = .black
         v.livello.session = sessione
         v.livello.videoGravity = .resizeAspect
-        convertitore { [weak v] p in v?.livello.captureDevicePointConverted(fromLayerPoint: p) ?? CGPoint(x: 0.5, y: 0.5) }
         return v
     }
     func updateUIView(_ v: Vista, context: Context) {

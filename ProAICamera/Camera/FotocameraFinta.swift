@@ -16,6 +16,7 @@ final class FotocameraFinta {
         s.zoomMax = 10
         s.haFlash = true
         s.manuale = true
+        s.haMacro = true
         return s
     }()
 

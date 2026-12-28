@@ -101,7 +101,11 @@ final class Archivio {
         let k = f.id.uuidString as NSString
         if let i = miniature.object(forKey: k) { return i }
         let u = Self.miniatura(f.id)
-        let img = await Task.detached(priority: .userInitiated) { UIImage(contentsOfFile: u.path)?.preparingForDisplay() }.value
+        let img = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            // Se manca (per esempio dopo un salvataggio interrotto) si ricrea.
+            if !FileManager.default.fileExists(atPath: u.path) { Self.creaMiniatura(f) }
+            return UIImage(contentsOfFile: u.path)?.preparingForDisplay()
+        }.value
         if let img { miniature.setObject(img, forKey: k) }
         return img
     }
@@ -109,7 +113,7 @@ final class Archivio {
     private nonisolated static func creaMiniatura(_ f: Foto) {
         guard let s = Sorgente.apri(f, latoMax: 900) else { return }
         var o = Pellicola.Opzioni()
-        o.esposizioneGiaFatta = s.esposizioneGiaFatta
+        o.tetto = s.tetto
         let img = Pellicola.condivisa.rendi(s.immagine, f.ricetta, dati: f.dati, o)
         let k = min(1, 640 / max(img.extent.width, img.extent.height))
         let p = img.transformed(by: CGAffineTransform(scaleX: k, y: k))
@@ -121,23 +125,20 @@ final class Archivio {
 
 /// Apre l'originale (RAW o già sviluppato), alla risoluzione che serve.
 enum Sorgente {
-    struct Aperta {
-        var immagine: CIImage
-        var esposizioneGiaFatta: Bool
+    typealias Aperta = SorgenteAperta
+
+    static func apri(_ f: Foto, latoMax: CGFloat?) -> Aperta? {
+        if f.raw && !f.ricetta.usaElaborata, let r = Negativo.apri(Archivio.originale(f), latoMax: latoMax) { return r }
+        return sviluppata(f, latoMax: latoMax)
     }
 
-    static func apri(_ f: Foto, latoMax: CGFloat?, usaElaborata: Bool = false) -> Aperta? {
-        let u = usaElaborata && f.elaborata != nil ? Archivio.cartella(f.id).appendingPathComponent(f.elaborata!) : Archivio.originale(f)
-        if f.raw && !usaElaborata, let r = CIRAWFilter(imageURL: u) {
-            r.exposure = f.ricetta.colore.esposizione
-            if let latoMax {
-                let n = max(r.nativeSize.width, r.nativeSize.height)
-                if n > 0 { r.scaleFactor = Float(min(1, latoMax / n)) }
-            }
-            if let i = r.outputImage {
-                return Aperta(immagine: i.transformed(by: CGAffineTransform(translationX: -i.extent.minX, y: -i.extent.minY)), esposizioneGiaFatta: true)
-            }
-        }
+    /// Versione pronta: quella dell'iPhone se accompagna un RAW, altrimenti l'originale. Come ultima risorsa l'anteprima dentro il RAW.
+    static func sviluppata(_ f: Foto, latoMax: CGFloat?) -> Aperta? {
+        if f.raw, let e = f.elaborata, let a = leggi(Archivio.cartella(f.id).appendingPathComponent(e), latoMax) { return a }
+        return leggi(Archivio.originale(f), f.raw ? (latoMax ?? 6000) : latoMax)
+    }
+
+    private static func leggi(_ u: URL, _ latoMax: CGFloat?) -> Aperta? {
         if let latoMax {
             guard let s = CGImageSourceCreateWithURL(u as CFURL, nil),
                   let cg = CGImageSourceCreateThumbnailAtIndex(s, 0, [
@@ -146,10 +147,9 @@ enum Sorgente {
                       kCGImageSourceThumbnailMaxPixelSize: latoMax,
                       kCGImageSourceShouldCacheImmediately: true,
                   ] as CFDictionary) else { return nil }
-            return Aperta(immagine: CIImage(cgImage: cg), esposizioneGiaFatta: false)
+            return Aperta(immagine: CIImage(cgImage: cg))
         }
-        guard let i = CIImage(contentsOf: u, options: [.applyOrientationProperty: true]) else { return nil }
-        return Aperta(immagine: i, esposizioneGiaFatta: false)
+        return CIImage(contentsOf: u, options: [.applyOrientationProperty: true]).map { Aperta(immagine: $0) }
     }
 }
 
@@ -218,8 +218,8 @@ enum Esportazione {
         try await Task.detached(priority: .userInitiated) {
             guard let s = Sorgente.apri(f, latoMax: nil) else { throw Errore.apertura }
             var o = Pellicola.Opzioni()
-            o.esposizioneGiaFatta = s.esposizioneGiaFatta
-            o.lato = 48
+            o.tetto = s.tetto
+            o.lato = 64
             let img = Pellicola.condivisa.rendi(s.immagine, f.ricetta, dati: f.dati, o)
             let jpeg = UserDefaults.standard.bool(forKey: "esportaJPEG")
             let formato = DateFormatter()

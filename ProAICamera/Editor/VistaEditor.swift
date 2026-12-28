@@ -42,6 +42,7 @@ struct VistaEditor: View {
         .background(Color.black.ignoresSafeArea())
         .statusBarHidden()
         .task { await m.apri() }
+        .onChange(of: m.statoRAW) { _, s in if s == .fallito { avvisa("Questo RAW non si apre: uso la versione dell'iPhone", 4) } }
         .onChange(of: scheda) { _, s in
             m.ritagliando = s == .ritaglio
             withAnimation(.snappy) { zoom = 1; sposta = .zero }
@@ -65,6 +66,7 @@ struct VistaEditor: View {
     private var barra: some View {
         HStack(spacing: 4) {
             icona("chevron.left", "Chiudi e salva") { esci() }
+            if m.statoRAW != .assente { sorgenteRAW }
             Spacer()
             icona("arrow.uturn.backward", "Annulla") { m.annulla() }.disabled(!m.puoAnnullare).opacity(m.puoAnnullare ? 1 : 0.35)
             icona("arrow.uturn.forward", "Ripeti") { m.ripeti() }.disabled(!m.puoRipetere).opacity(m.puoRipetere ? 1 : 0.35)
@@ -88,6 +90,23 @@ struct VistaEditor: View {
         }
         .padding(.horizontal, 8)
         .frame(height: 50)
+    }
+
+    /// Dice su quali dati stai lavorando; un tocco passa dal RAW alla versione dell'iPhone e viceversa.
+    private var sorgenteRAW: some View {
+        Button { if m.statoRAW == .pronto { m.cambiaSorgente() } } label: {
+            HStack(spacing: 6) {
+                if m.statoRAW == .sviluppo { ProgressView().controlSize(.mini).tint(.white) }
+                Text(m.statoRAW == .pronto && !m.ricetta.usaElaborata ? "RAW" : (m.statoRAW == .sviluppo ? "RAW" : "HEIC")).font(.din(13))
+            }
+            .foregroundStyle(m.statoRAW == .pronto && !m.ricetta.usaElaborata ? .black : .white)
+            .padding(.horizontal, 10).frame(height: 26)
+            .background(m.statoRAW == .pronto && !m.ricetta.usaElaborata ? AnyShapeStyle(Tema.ambra) : AnyShapeStyle(.white.opacity(0.16)), in: Capsule())
+            .frame(height: 44)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(m.ricetta.usaElaborata ? "Stai modificando la versione dell'iPhone" : "Stai modificando il RAW")
+        .accessibilityHint("Tocca per cambiare")
     }
 
     private func icona(_ s: String, _ n: String, _ a: @escaping () -> Void) -> some View {
@@ -182,9 +201,10 @@ struct VistaEditor: View {
     private func incolla() {
         guard let a = Self.appunti else { return }
         m.cambia { r in
-            let g = r.geometria
+            let g = r.geometria, u = r.usaElaborata
             r = a
             r.geometria = g
+            r.usaElaborata = u
         }
     }
 

@@ -143,6 +143,8 @@ struct Ricetta: Codable, Hashable {
     var geometria = Geometria()
     var cornice: Cornice = .nessuna
     var timbroData = false
+    /// Per gli scatti RAW: usa la versione già sviluppata dall'iPhone invece del RAW.
+    var usaElaborata = false
 }
 
 struct DatiScatto: Codable, Hashable {

@@ -20,6 +20,14 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: File RAW di prova
+        run: |
+          mkdir raw
+          # Foto dalla Stazione Spaziale (NASA, pubblico dominio), dalle prove di rawpy.
+          curl -fsSL --retry 3 -o raw/iss.NEF https://raw.githubusercontent.com/letmaik/rawpy/main/test/iss030e122639.NEF
+          python3 -m venv v && v/bin/pip install -q rawpy numpy tifffile
+          v/bin/python tools/prova/crea_dng.py raw/iss.NEF raw || true
+          ls -la raw
       - name: Compila e prova
         run: |
           mkdir -p "$RUNNER_TEMP/out"
@@ -27,7 +35,7 @@ jobs:
           clang -O2 -c ProAICamera/Core/inseguitore.c -o inseguitore.o && swiftc -O -swift-version 5 -import-objc-header ProAICamera/Core/Ponte.h inseguitore.o ProAICamera/Core/*.swift tools/prova/main.swift -o prova > "$RUNNER_TEMP/out/compilazione.txt" 2>&1
           S=$?
           grep -E "error:" "$RUNNER_TEMP/out/compilazione.txt" | sort -u | head -60
-          if [ $S -eq 0 ]; then ./prova tools/foto "$RUNNER_TEMP/out" ProAICamera/Resources/pose.json 2>&1 | tee "$RUNNER_TEMP/out/esito.txt"; fi
+          if [ $S -eq 0 ]; then ./prova tools/foto "$RUNNER_TEMP/out" ProAICamera/Resources/pose.json raw 2>&1 | tee "$RUNNER_TEMP/out/esito.txt"; fi
           echo "commit=$GITHUB_SHA stato=$S" > "$RUNNER_TEMP/out/STATO.txt"
       - name: Pubblica
         env:

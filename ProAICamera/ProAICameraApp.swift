@@ -81,12 +81,13 @@ struct Radice: View {
                 for (i, u) in ((try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: c), includingPropertiesForKeys: nil)) ?? []).sorted(by: { $0.path < $1.path }).enumerated() {
                     guard let d = try? Data(contentsOf: u) else { continue }
                     var r = Ricetta()
-                    let look = ["meriggio", "carbone", "litorale", "lampara", "salina"][i % 5]
+                    let raw = ["dng", "nef"].contains(u.pathExtension.lowercased())
+                    let look = raw ? "originale" : ["meriggio", "carbone", "litorale", "lampara", "gallura"][i % 5]
                     r.look = look
                     r.effetti = Look.trova(look).effetti(da: r.effetti)
-                    if i % 3 == 1 { r.cornice = .bianco; r.timbroData = true }
-                    if i % 3 == 2 { r.cornice = .negativo }
-                    await archivio.aggiungi(d, estensione: "jpg", raw: false, ricetta: r)
+                    if i % 3 == 1 && !raw { r.cornice = .bianco; r.timbroData = true }
+                    if i % 3 == 2 && !raw { r.cornice = .negativo }
+                    await archivio.aggiungi(d, estensione: u.pathExtension, raw: raw, ricetta: r)
                 }
             }
             libreria = true

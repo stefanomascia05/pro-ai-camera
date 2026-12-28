@@ -111,12 +111,12 @@ struct PannelloLook: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 8) {
                         ForEach(Look.tutti) { l in
-                            Provino(sorgente: m.piccola, ricetta: provino(l), nome: l.nome, acceso: m.ricetta.look == l.id) { applica(l) }
+                            Provino(sorgente: m.piccola, versione: m.versionePiccola, ricetta: provino(l), nome: l.nome, acceso: m.ricetta.look == l.id) { applica(l) }
                                 .id(l.id)
                                 .accessibilityHint(l.nota)
                         }
                         ForEach(miei.tutti) { l in
-                            Provino(sorgente: m.piccola, ricetta: l.ricetta, nome: l.nome, acceso: false) { applica(l) }
+                            Provino(sorgente: m.piccola, versione: m.versionePiccola, ricetta: l.ricetta, nome: l.nome, acceso: false) { applica(l) }
                                 .contextMenu { Button("Elimina look", systemImage: "trash", role: .destructive) { miei.elimina(l.id) } }
                         }
                         Button { nome = ""; chiedeNome = true } label: {
@@ -144,6 +144,8 @@ struct PannelloLook: View {
     private func provino(_ l: Look) -> Ricetta {
         var r = Ricetta()
         r.look = l.id
+        // Il provino mostra il look sulla foto com'è regolata adesso.
+        r.colore = m.ricetta.colore
         return r
     }
     private func applica(_ l: Look) {
@@ -155,15 +157,17 @@ struct PannelloLook: View {
     }
     private func applica(_ l: MioLook) {
         m.cambia { r in
-            let g = r.geometria
+            let g = r.geometria, u = r.usaElaborata
             r = l.ricetta
             r.geometria = g
+            r.usaElaborata = u
         }
     }
 }
 
 private struct Provino: View {
-    var sorgente: CIImage?
+    var sorgente: SorgenteAperta?
+    var versione: Int
     var ricetta: Ricetta
     var nome: String
     var acceso: Bool
@@ -186,15 +190,16 @@ private struct Provino: View {
         .buttonStyle(.plain)
         .accessibilityLabel(nome)
         .accessibilityAddTraits(acceso ? .isSelected : [])
-        .task(id: sorgente == nil) {
-            guard let s = sorgente, immagine == nil else { return }
+        .task(id: versione) {
+            guard let s = sorgente else { return }
             var r = ricetta
             r.geometria = Geometria()
             r.cornice = .nessuna
             immagine = await Task.detached(priority: .utility) {
                 var o = Pellicola.Opzioni()
-                o.lato = 24
-                let i = Pellicola.condivisa.rendi(s, r, dati: DatiScatto(), o)
+                o.lato = 32
+                o.tetto = s.tetto
+                let i = Pellicola.condivisa.rendi(s.immagine, r, dati: DatiScatto(), o)
                 return Pellicola.condivisa.contesto.createCGImage(i, from: i.extent, format: .RGBA8, colorSpace: Pellicola.p3)
             }.value
         }

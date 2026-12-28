@@ -21,6 +21,7 @@ struct StatoFotocamera {
     var isoMin: Float = 25, isoMax: Float = 3200
     var tempoMin: Double = 1 / 8000, tempoMax: Double = 1
     var manuale = false
+    var haMacro = false
     var errore: String?
 }
 
@@ -30,6 +31,8 @@ struct LetturaEsposizione: Equatable {
     var kelvin: Float = 5500
     var fuoco: Float = 0.5
     var zoom: CGFloat = 1
+    var macro = false           // in questo momento sta usando il grandangolo da vicino
+    var cercaFuoco = false
 }
 
 struct ImpostazioniManuali: Equatable {
@@ -68,6 +71,8 @@ final class MotoreFotocamera: NSObject, @unchecked Sendable, AVCaptureVideoDataO
     private var rawAttivo = false
     private var altaRisoluzione = false
     private var attiva = false
+    private var macroPermessa = true
+    private var fuocoBloccato = false
 
     var suFotogramma: ((CVPixelBuffer) -> Void)?
     var suStato: ((StatoFotocamera) -> Void)?
@@ -81,7 +86,7 @@ final class MotoreFotocamera: NSObject, @unchecked Sendable, AVCaptureVideoDataO
         }
         // Dopo un tocco il fuoco resta bloccato; quando la scena cambia torna automatico.
         NotificationCenter.default.addObserver(forName: AVCaptureDevice.subjectAreaDidChangeNotification, object: nil, queue: nil) { [weak self] _ in
-            self?.coda.async { self?.tornaAutomatico() }
+            self?.coda.async { self?.fuocoContinuo() }
         }
     }
 
@@ -180,7 +185,11 @@ final class MotoreFotocamera: NSObject, @unchecked Sendable, AVCaptureVideoDataO
             stato.tempoMax = d.activeFormat.maxExposureDuration.seconds
             stato.manuale = d.isExposureModeSupported(.custom)
             if !pro && !frontale { self.zoomSubito(1) }
-            self.applicaManuali()
+            stato.haMacro = !pro && !frontale && d.supportedFallbackPrimaryConstituentDevices.contains { $0.deviceType == .builtInUltraWideCamera }
+            self.applicaMacro()
+            self.fuocoBloccato = false
+            self.applicaManuali(prima: nil)
+            self.fuocoContinuo()
             self.manda(stato)
         }
     }
@@ -249,27 +258,56 @@ final class MotoreFotocamera: NSObject, @unchecked Sendable, AVCaptureVideoDataO
         }
     }
 
-    /// `punto` è nelle coordinate del dispositivo (0...1), come le restituisce il livello di anteprima.
-    func mettiAFuoco(_ punto: CGPoint) {
+    /// Con la macro spenta la fotocamera non passa da sola al grandangolo quando ti avvicini.
+    func macro(_ si: Bool) {
         coda.async {
-            guard let d = self.dispositivo, (try? d.lockForConfiguration()) != nil else { return }
-            if self.manuali.fuoco == nil, d.isFocusPointOfInterestSupported, d.isFocusModeSupported(.autoFocus) {
-                d.focusPointOfInterest = punto
-                d.focusMode = .autoFocus
-            }
-            if self.manuali.iso == nil, self.manuali.tempo == nil, d.isExposurePointOfInterestSupported, d.isExposureModeSupported(.continuousAutoExposure) {
-                d.exposurePointOfInterest = punto
-                d.exposureMode = .continuousAutoExposure
-            }
-            d.isSubjectAreaChangeMonitoringEnabled = true
-            d.unlockForConfiguration()
+            self.macroPermessa = si
+            self.applicaMacro()
         }
     }
 
-    private func tornaAutomatico() {
-        guard let d = dispositivo, (try? d.lockForConfiguration()) != nil else { return }
+    private func applicaMacro() {
+        guard let d = dispositivo, d.isVirtualDevice, (try? d.lockForConfiguration()) != nil else { return }
+        let tutte = d.supportedFallbackPrimaryConstituentDevices
+        d.fallbackPrimaryConstituentDevices = macroPermessa ? tutte : tutte.filter { $0.deviceType != .builtInUltraWideCamera }
+        d.unlockForConfiguration()
+    }
+
+    /// `punto` è nelle coordinate del dispositivo (0...1). Mette a fuoco una volta e resta lì finché la scena non cambia,
+    /// oppure finché non lo sblocchi se `blocca` è vero.
+    func mettiAFuoco(_ punto: CGPoint, blocca: Bool = false, esposizione: Bool = true) {
+        coda.async {
+            guard let d = self.dispositivo, (try? d.lockForConfiguration()) != nil else { return }
+            defer { d.unlockForConfiguration() }
+            self.fuocoBloccato = blocca
+            if self.manuali.fuoco == nil {
+                if d.isFocusPointOfInterestSupported { d.focusPointOfInterest = punto }
+                if d.isFocusModeSupported(.autoFocus) { d.focusMode = .autoFocus }
+            }
+            if esposizione, self.manuali.iso == nil, self.manuali.tempo == nil {
+                if d.isExposurePointOfInterestSupported { d.exposurePointOfInterest = punto }
+                let modo: AVCaptureDevice.ExposureMode = blocca ? .autoExpose : .continuousAutoExposure
+                if d.isExposureModeSupported(modo) { d.exposureMode = modo }
+            }
+            d.isSubjectAreaChangeMonitoringEnabled = !blocca
+        }
+    }
+
+    func sblocca() {
+        coda.async {
+            self.fuocoBloccato = false
+            self.fuocoContinuo()
+        }
+    }
+
+    /// Fuoco ed esposizione tornano a seguire la scena.
+    private func fuocoContinuo() {
+        guard !fuocoBloccato, let d = dispositivo, (try? d.lockForConfiguration()) != nil else { return }
+        defer { d.unlockForConfiguration() }
         let centro = CGPoint(x: 0.5, y: 0.5)
         if manuali.fuoco == nil, d.isFocusModeSupported(.continuousAutoFocus) {
+            if d.isAutoFocusRangeRestrictionSupported { d.autoFocusRangeRestriction = .none }
+            if d.isSmoothAutoFocusSupported { d.isSmoothAutoFocusEnabled = false }
             if d.isFocusPointOfInterestSupported { d.focusPointOfInterest = centro }
             d.focusMode = .continuousAutoFocus
         }
@@ -278,40 +316,49 @@ final class MotoreFotocamera: NSObject, @unchecked Sendable, AVCaptureVideoDataO
             d.exposureMode = .continuousAutoExposure
         }
         d.isSubjectAreaChangeMonitoringEnabled = false
-        d.unlockForConfiguration()
     }
 
     func imposta(_ m: ImpostazioniManuali) {
         coda.async {
+            let prima = self.manuali
             self.manuali = m
-            self.applicaManuali()
+            self.applicaManuali(prima: prima)
         }
     }
 
-    private func applicaManuali() {
+    /// Tocca solo ciò che è cambiato: girare l'ISO non deve far ripartire il fuoco.
+    private func applicaManuali(prima: ImpostazioniManuali?) {
         guard let d = dispositivo, (try? d.lockForConfiguration()) != nil else { return }
         defer { d.unlockForConfiguration() }
         let m = manuali
-        d.setExposureTargetBias(min(d.maxExposureTargetBias, max(d.minExposureTargetBias, m.ev)), completionHandler: nil)
-        if (m.iso != nil || m.tempo != nil) && d.isExposureModeSupported(.custom) {
-            d.setExposureModeCustom(duration: durata(m.tempo ?? d.exposureDuration.seconds, d), iso: iso(m.iso ?? d.iso, d), completionHandler: nil)
-        } else if d.isExposureModeSupported(.continuousAutoExposure) && d.exposureMode != .continuousAutoExposure {
-            d.exposureMode = .continuousAutoExposure
+        if prima?.ev != m.ev {
+            d.setExposureTargetBias(min(d.maxExposureTargetBias, max(d.minExposureTargetBias, m.ev)), completionHandler: nil)
         }
-        if let k = m.kelvin, d.isLockingWhiteBalanceWithCustomDeviceGainsSupported {
-            var g = d.deviceWhiteBalanceGains(for: AVCaptureDevice.WhiteBalanceTemperatureAndTintValues(temperature: k, tint: 0))
-            let max = d.maxWhiteBalanceGain
-            g.redGain = Swift.min(max, Swift.max(1, g.redGain))
-            g.greenGain = Swift.min(max, Swift.max(1, g.greenGain))
-            g.blueGain = Swift.min(max, Swift.max(1, g.blueGain))
-            d.setWhiteBalanceModeLocked(with: g, completionHandler: nil)
-        } else if d.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
-            d.whiteBalanceMode = .continuousAutoWhiteBalance
+        if prima == nil || prima?.iso != m.iso || prima?.tempo != m.tempo {
+            if (m.iso != nil || m.tempo != nil) && d.isExposureModeSupported(.custom) {
+                d.setExposureModeCustom(duration: durata(m.tempo ?? d.exposureDuration.seconds, d), iso: iso(m.iso ?? d.iso, d), completionHandler: nil)
+            } else if d.isExposureModeSupported(.continuousAutoExposure) {
+                d.exposureMode = .continuousAutoExposure
+            }
         }
-        if let f = m.fuoco, d.isLockingFocusWithCustomLensPositionSupported {
-            d.setFocusModeLocked(lensPosition: min(1, max(0, f)), completionHandler: nil)
-        } else if d.isFocusModeSupported(.continuousAutoFocus) {
-            d.focusMode = .continuousAutoFocus
+        if prima == nil || prima?.kelvin != m.kelvin {
+            if let k = m.kelvin, d.isLockingWhiteBalanceWithCustomDeviceGainsSupported {
+                var g = d.deviceWhiteBalanceGains(for: AVCaptureDevice.WhiteBalanceTemperatureAndTintValues(temperature: k, tint: 0))
+                let max = d.maxWhiteBalanceGain
+                g.redGain = Swift.min(max, Swift.max(1, g.redGain))
+                g.greenGain = Swift.min(max, Swift.max(1, g.greenGain))
+                g.blueGain = Swift.min(max, Swift.max(1, g.blueGain))
+                d.setWhiteBalanceModeLocked(with: g, completionHandler: nil)
+            } else if d.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
+                d.whiteBalanceMode = .continuousAutoWhiteBalance
+            }
+        }
+        if prima?.fuoco != m.fuoco {
+            if let f = m.fuoco, d.isLockingFocusWithCustomLensPositionSupported {
+                d.setFocusModeLocked(lensPosition: min(1, max(0, f)), completionHandler: nil)
+            } else if d.isFocusModeSupported(.continuousAutoFocus) {
+                d.focusMode = .continuousAutoFocus
+            }
         }
     }
 
@@ -345,6 +392,8 @@ final class MotoreFotocamera: NSObject, @unchecked Sendable, AVCaptureVideoDataO
             l.tempo = d.exposureDuration.seconds
             l.fuoco = d.lensPosition
             l.zoom = d.videoZoomFactor * self.moltiplicatore
+            l.macro = d.isVirtualDevice && l.zoom > 0.98 && d.activePrimaryConstituent?.deviceType == .builtInUltraWideCamera
+            l.cercaFuoco = d.isAdjustingFocus
             let g = d.deviceWhiteBalanceGains
             let mx = d.maxWhiteBalanceGain
             if g.redGain >= 1, g.greenGain >= 1, g.blueGain >= 1, g.redGain <= mx, g.greenGain <= mx, g.blueGain <= mx {

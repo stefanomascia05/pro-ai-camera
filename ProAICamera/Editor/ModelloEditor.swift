@@ -14,11 +14,17 @@ final class ModelloEditor {
     private var passato: [Ricetta] = []
     private var futuro: [Ricetta] = []
     @ObservationIgnored private var registrata: Ricetta
-    @ObservationIgnored private var sorgente: CIImage?
-    @ObservationIgnored private var raw: CIRAWFilter?
+    @ObservationIgnored private var elaborata: SorgenteAperta?
+    @ObservationIgnored private var raw: SorgenteAperta?
     @ObservationIgnored private var lavoro = false
     @ObservationIgnored private var ancora = false
-    private(set) var piccola: CIImage?       // per le miniature dei look
+    /// Copia ridotta per i provini dei look, con la stessa gamma della sorgente in uso.
+    private(set) var piccola: SorgenteAperta?
+    private(set) var versionePiccola = 0
+    enum StatoRAW { case assente, sviluppo, pronto, fallito }
+    private(set) var statoRAW = StatoRAW.assente
+
+    private var sorgente: SorgenteAperta? { ricetta.usaElaborata ? (elaborata ?? raw) : (raw ?? elaborata) }
 
     var puoAnnullare: Bool { !passato.isEmpty }
     var puoRipetere: Bool { !futuro.isEmpty }
@@ -31,22 +37,36 @@ final class ModelloEditor {
     }
 
     func apri() async {
-        guard sorgente == nil, raw == nil else { return }
+        guard elaborata == nil, raw == nil else { return }
         let f = foto
-        let r = await Task.detached(priority: .userInitiated) { () -> (CIImage?, CIRAWFilter?, CIImage?) in
-            let p = Sorgente.apri(f, latoMax: 260, usaElaborata: f.elaborata != nil)?.immagine
-            if f.raw, let r = CIRAWFilter(imageURL: Archivio.originale(f)) {
-                let n = max(r.nativeSize.width, r.nativeSize.height)
-                if n > 0 { r.scaleFactor = Float(min(1, 2200 / n)) }
-                if r.outputImage != nil { return (nil, r, p) }
-            }
-            return (Sorgente.apri(f, latoMax: 2400)?.immagine, nil, p)
+        if f.raw { statoRAW = .sviluppo }
+        // Prima compare la versione pronta, poi il RAW prende il suo posto.
+        elaborata = await Task.detached(priority: .userInitiated) { Sorgente.sviluppata(f, latoMax: 2400) }.value
+        if elaborata != nil {
+            programma()
+            if !f.raw { await rimpicciolisci() }
+        }
+        if f.raw {
+            raw = await Task.detached(priority: .userInitiated) { Negativo.apri(Archivio.originale(f), latoMax: 2400) }.value
+            statoRAW = raw == nil ? .fallito : .pronto
+            programma()
+            await rimpicciolisci()
+        }
+        if elaborata == nil && raw == nil { errore = "Non riesco ad aprire questa foto." }
+    }
+
+    private func rimpicciolisci() async {
+        guard let s = sorgente else { return }
+        piccola = await Task.detached(priority: .userInitiated) { () -> SorgenteAperta? in
+            let k = min(1, 260 / max(s.immagine.extent.width, s.immagine.extent.height))
+            return Pellicola.condivisa.negativo(s.immagine.transformed(by: CGAffineTransform(scaleX: k, y: k))).map { SorgenteAperta(immagine: $0, tetto: s.tetto, daRaw: s.daRaw) }
         }.value
-        sorgente = r.0
-        raw = r.1
-        piccola = r.2
-        if sorgente == nil && raw == nil { errore = "Non riesco ad aprire questa foto." }
-        programma()
+        versionePiccola += 1
+    }
+
+    func cambiaSorgente() {
+        cambia { $0.usaElaborata.toggle() }
+        Task { await rimpicciolisci() }
     }
 
     // MARK: Cronologia
@@ -89,22 +109,22 @@ final class ModelloEditor {
 
     /// Una resa alla volta; se nel frattempo cambia qualcosa si rifà solo l'ultima.
     private func programma() {
-        guard sorgente != nil || raw != nil else { return }
+        guard let s = sorgente else { return }
         if lavoro { ancora = true; return }
         lavoro = true
-        let r = ricetta, d = foto.dati, base = sorgente, filtro = raw, prima = confronto, taglia = ritagliando
+        let d = foto.dati, taglia = ritagliando
+        var r = ricetta
+        if confronto {
+            r = Ricetta()
+            r.geometria = ricetta.geometria
+        }
+        let finale = r
         Task.detached(priority: .userInitiated) {
             var o = Pellicola.Opzioni()
-            o.esposizioneGiaFatta = filtro != nil
-            o.soloGeometria = prima
+            o.tetto = s.tetto
             o.ignoraRitaglio = taglia
-            o.conCornice = !taglia && !prima
-            var s = base
-            if let filtro {
-                filtro.exposure = prima ? 0 : r.colore.esposizione
-                s = filtro.outputImage.map { $0.transformed(by: CGAffineTransform(translationX: -$0.extent.minX, y: -$0.extent.minY)) }
-            }
-            let img = s.flatMap { Pellicola.condivisa.fissa(Pellicola.condivisa.rendi($0, r, dati: d, o)) }
+            o.conCornice = !taglia
+            let img = Pellicola.condivisa.fissa(Pellicola.condivisa.rendi(s.immagine, finale, dati: d, o))
             await MainActor.run {
                 if let img {
                     self.resa = img
@@ -118,8 +138,7 @@ final class ModelloEditor {
 
     /// Cerca il ritaglio migliore dentro la foto già scattata.
     func trovaRitaglio(_ rapporto: CGFloat?) async -> Inquadratura? {
-        let base = sorgente ?? piccola
-        guard let base else { return nil }
+        guard let base = (elaborata ?? raw)?.immagine else { return nil }
         let g = ricetta.geometria
         return await Task.detached(priority: .userInitiated) { () -> Inquadratura? in
             let i = Pellicola.geometria(base, g, ignoraRitaglio: true)

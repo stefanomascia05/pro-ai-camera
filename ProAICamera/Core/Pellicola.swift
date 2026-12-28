@@ -10,9 +10,10 @@ import ImageIO
 final class Pellicola {
     static let condivisa = Pellicola()
     static let p3 = CGColorSpace(name: CGColorSpace.displayP3)!
+    static let lineare = CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!
 
     let contesto = CIContext(options: [
-        .workingColorSpace: CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!,
+        .workingColorSpace: Pellicola.lineare,
         .workingFormat: CIFormat.RGBAh,
         .cacheIntermediates: false,
         .name: "ProAICamera",
@@ -23,7 +24,7 @@ final class Pellicola {
     private var trame: [String: CGImage] = [:]
 
     struct Opzioni {
-        var esposizioneGiaFatta = false
+        var tetto: Float = 1            // luce massima della sorgente: oltre 1 per i RAW
         var conCornice = true
         var lato: Int = 40              // lato del cubo LUT
         var soloGeometria = false
@@ -57,12 +58,12 @@ final class Pellicola {
         if fx.alone > 0 { img = alone(img, Double(fx.alone), lungo) }
         if fx.bagliore > 0 { img = bagliore(img, Double(fx.bagliore), lungo) }
 
-        img = colore(img, r, o)
-
-        // Da qui si lavora con i valori "gamma": le fusioni somigliano a quelle dei programmi di fotoritocco.
         let servono = fx.vignettatura > 0 || fx.infiltrazione > 0 || fx.polvere > 0 || fx.graffi > 0 || fx.grana > 0
-        if servono {
-            var g = img.applyingFilter("CILinearToSRGBToneCurve")
+        let base = Base(r.colore, tetto: o.tetto)
+        if servono || !base.neutra || coloreAttivo(r) {
+            // Da qui i valori sono "gamma" 0...1: le fusioni somigliano a quelle dei programmi di fotoritocco.
+            var g = codifica(img, base)
+            if coloreAttivo(r) { g = colore(g, r, o) }
             if fx.infiltrazione > 0 { g = infiltrazione(g, Double(fx.infiltrazione), seme: fx.seme) }
             if fx.vignettatura > 0 { g = vignetta(g, Double(fx.vignettatura)) }
             if fx.grana > 0 { g = grana(g, Double(fx.grana), Double(fx.granaGrossa), seme: fx.seme, lungo: lungo) }
@@ -85,6 +86,40 @@ final class Pellicola {
         guard let b else { return nil }
         contesto.render(img, to: b, bounds: e, colorSpace: Self.p3)
         return CIImage(cvPixelBuffer: b, options: [.colorSpace: Self.p3])
+    }
+
+    /// Il "negativo digitale": il RAW decodificato una volta sola in virgola mobile, con tutta la sua gamma.
+    func negativo(_ img: CIImage) -> CIImage? {
+        let e = img.extent.integral
+        guard e.width >= 1, e.height >= 1, e.width < 9000, e.height < 9000 else { return nil }
+        var b: CVPixelBuffer?
+        CVPixelBufferCreate(nil, Int(e.width), Int(e.height), kCVPixelFormatType_64RGBAHalf,
+                            [kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary, kCVPixelBufferMetalCompatibilityKey: true] as CFDictionary, &b)
+        guard let b else { return nil }
+        contesto.render(img, to: b, bounds: e, colorSpace: Self.lineare)
+        return CIImage(cvPixelBuffer: b, options: [.colorSpace: Self.lineare])
+    }
+
+    /// Luce massima (99,7° percentile) e media: servono a sapere quanta gamma c'è oltre il bianco e se la decodifica è riuscita.
+    func misura(_ img: CIImage) -> (tetto: Float, media: Float) {
+        let k = 200 / max(img.extent.width, img.extent.height)
+        let p = img.transformed(by: CGAffineTransform(scaleX: min(1, k), y: min(1, k)))
+        let e = p.extent.integral
+        let w = Int(e.width), h = Int(e.height)
+        guard w > 0, h > 0, w <= 400, h <= 400 else { return (1, 0) }
+        var v = [Float](repeating: 0, count: w * h * 4)
+        v.withUnsafeMutableBytes { contesto.render(p, toBitmap: $0.baseAddress!, rowBytes: w * 16, bounds: e, format: .RGBAf, colorSpace: Self.lineare) }
+        var m = [Float](), somma: Float = 0
+        m.reserveCapacity(w * h)
+        for i in 0..<(w * h) {
+            let x = max(v[i * 4], v[i * 4 + 1], v[i * 4 + 2])
+            guard x.isFinite else { continue }
+            m.append(x)
+            somma += x
+        }
+        guard !m.isEmpty else { return (1, 0) }
+        m.sort()
+        return (min(8, max(1, m[min(m.count - 1, Int(Float(m.count) * 0.997))])), somma / Float(m.count))
     }
 
     // MARK: Geometria
@@ -130,25 +165,42 @@ final class Pellicola {
 
     // MARK: Colore
 
+    private func coloreAttivo(_ r: Ricetta) -> Bool {
+        if r.look != "originale" && r.forzaLook > 0 { return true }
+        // Esposizione e bilanciamento sono già nella base.
+        var c = r.colore
+        c.esposizione = 0
+        c.temperatura = 0
+        c.verdeMagenta = 0
+        return c != Colore()
+    }
+
+    /// Luce lineare (anche oltre il bianco) → valori sRGB 0...1, con esposizione, bilanciamento e rientro delle alte luci.
+    private func codifica(_ img: CIImage, _ base: Base) -> CIImage {
+        let e = img.extent
+        let positiva = img.applyingFilter("CIColorClamp", parameters: [
+            "inputMinComponents": CIVector(x: 0, y: 0, z: 0, w: 0),
+            "inputMaxComponents": CIVector(x: 64, y: 64, z: 64, w: 1),
+        ])
+        let g = positiva.applyingFilter("CILinearToSRGBToneCurve")
+        guard !base.neutra else { return g.cropped(to: e) }
+        // Il dominio copre tutto ciò che, dopo i guadagni, resta sotto il bianco.
+        let dominio = inGamma(max(1, base.bianco / max(0.05, base.guadagni.min())))
+        return g.applyingFilter("CIColorCurves", parameters: [
+            "inputCurvesData": base.tabella(1024, dominio: dominio),
+            "inputCurvesDomain": CIVector(x: 0, y: CGFloat(dominio)),
+            "inputColorSpace": Self.lineare,
+        ]).cropped(to: e)
+    }
+
     private func colore(_ img: CIImage, _ r: Ricetta, _ o: Opzioni) -> CIImage {
-        var base = r.colore
-        if o.esposizioneGiaFatta { base.esposizione = 0 }
-        if r.look == "originale" && base == Colore() { return img }
         var h = Hasher()
         h.combine(r.colore)
         h.combine(r.look)
         h.combine(r.forzaLook)
         h.combine(o.lato)
-        h.combine(o.esposizioneGiaFatta)
-        let dati = cubo(h.finalize()) {
-            Sviluppo(colore: r.colore, look: Look.trova(r.look), forza: r.forzaLook, esposizioneGiaFatta: o.esposizioneGiaFatta).cubo(o.lato)
-        }
-        let f = CIFilter.colorCubeWithColorSpace()
-        f.inputImage = img
-        f.cubeDimension = Float(o.lato)
-        f.cubeData = dati
-        f.colorSpace = Self.p3
-        return (f.outputImage ?? img).cropped(to: img.extent)
+        let dati = cubo(h.finalize()) { Sviluppo(colore: r.colore, look: Look.trova(r.look), forza: r.forzaLook).cubo(o.lato) }
+        return img.applyingFilter("CIColorCube", parameters: ["inputCubeDimension": o.lato, "inputCubeData": dati]).cropped(to: img.extent)
     }
 
     private func cubo(_ chiave: Int, _ crea: () -> Data) -> Data {
@@ -181,7 +233,7 @@ final class Pellicola {
             ])
             .applyingFilter("CIColorClamp", parameters: [
                 "inputMinComponents": CIVector(x: 0, y: 0, z: 0, w: 0),
-                "inputMaxComponents": CIVector(x: 1.5, y: 1.5, z: 1.5, w: 1),
+                "inputMaxComponents": CIVector(x: 2.2, y: 2.2, z: 2.2, w: 1),
             ])
     }
 
@@ -208,8 +260,8 @@ final class Pellicola {
     /// Alone rossastro attorno alle luci forti, come sulla pellicola senza strato antialo.
     private func alone(_ img: CIImage, _ q: Double, _ lungo: CGFloat) -> CIImage {
         let luci = alteLuci(img, soglia: 0.62)
-        let largo = tinta(sfoca(luci, lungo * 0.016, img.extent), 0.85 * q, 0.16 * q, 0.03 * q)
-        let stretto = tinta(sfoca(luci, lungo * 0.004, img.extent), 0.40 * q, 0.12 * q, 0.03 * q)
+        let largo = tinta(sfoca(luci, lungo * 0.016, img.extent), 0.52 * q, 0.10 * q, 0.02 * q)
+        let stretto = tinta(sfoca(luci, lungo * 0.004, img.extent), 0.26 * q, 0.08 * q, 0.02 * q)
         return somma(largo, somma(stretto, img))
     }
 
@@ -219,7 +271,7 @@ final class Pellicola {
         let morbida = velo.applyingFilter("CIDissolveTransition", parameters: [
             kCIInputTargetImageKey: img, kCIInputTimeKey: 1 - 0.35 * q,
         ]).cropped(to: img.extent)
-        return somma(tinta(luci, 0.55 * q, 0.50 * q, 0.44 * q), morbida)
+        return somma(tinta(luci, 0.34 * q, 0.31 * q, 0.27 * q), morbida)
     }
 
     // MARK: Effetti di stampa (valori gamma)

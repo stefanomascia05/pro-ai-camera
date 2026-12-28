@@ -16,7 +16,6 @@ struct VistaFotocamera: View {
     @State private var zoomPartenza: CGFloat?
     @State private var tratto: CGRect?
     @State private var posaPartenza: GuidaPosa?
-    @State private var convertiPunto: ((CGPoint) -> CGPoint)?
 
     private var giro: Angle { cam.livella.giro.angoloIcone }
 
@@ -119,10 +118,11 @@ struct VistaFotocamera: View {
                 #if targetEnvironment(simulator)
                 if let i = cam.finta.immagine { Image(decorative: i, scale: 1).resizable() }
                 #else
-                Anteprima(sessione: cam.motore.sessione) { c in DispatchQueue.main.async { convertiPunto = c } }
+                Anteprima(sessione: cam.motore.sessione)
                 #endif
                 Mirino(area: area, tratto: $tratto)
                 if let f = fuoco { segnoFuoco.position(f) }
+                if cam.fuocoBloccato && fuoco == nil { bloccato }
                 if cam.lampo { Color.black }
                 if let c = cam.conto {
                     Text("\(c)").font(.din(120)).foregroundStyle(.white).shadow(color: .black.opacity(0.4), radius: 8).rotationEffect(giro)
@@ -182,6 +182,7 @@ struct VistaFotocamera: View {
         let attuale = cam.lettura.zoom
         let attivo = cam.pro ? cam.stato.obiettivi.last { $0.tipo == cam.obiettivoPro } : cam.stato.obiettivi.last { attuale >= $0.zoom * 0.99 }
         return HStack(spacing: 4) {
+            if cam.stato.haMacro && !cam.pro { tastoMacro }
             ForEach(cam.stato.obiettivi) { o in
                 let acceso = o == attivo
                 Button { cam.scegli(o) } label: {
@@ -202,6 +203,27 @@ struct VistaFotocamera: View {
         .animation(.snappy(duration: 0.2), value: attivo)
     }
 
+    /// Ambra quando la macro sta lavorando, barrato quando è spenta.
+    private var tastoMacro: some View {
+        Button {
+            cam.macro.toggle()
+            cam.messaggio = cam.macro ? "Macro automatica attiva" : "Macro spenta"
+            cam.pulisciMessaggio(dopo: 1.4)
+        } label: {
+            Image(systemName: cam.macro ? "camera.macro" : "camera.macro.slash")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(cam.macro ? (cam.lettura.macro ? Tema.ambra : .white) : Tema.spento)
+                .rotationEffect(giro)
+                .frame(width: 36, height: 36)
+                .background(Color.black.opacity(0.32), in: Circle())
+                .frame(width: 40, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Macro automatica")
+        .accessibilityValue(cam.macro ? "Attiva" : "Spenta")
+    }
+
     private func testoZoom(_ z: CGFloat) -> String {
         let v = (z * 10).rounded() / 10
         let s = v == v.rounded() ? "\(Int(v))" : String(format: "%.1f", v)
@@ -210,14 +232,27 @@ struct VistaFotocamera: View {
 
     private var segnoFuoco: some View {
         ZStack {
-            Angoli(braccio: 12).stroke(Tema.ambra, lineWidth: 1.5).frame(width: 72, height: 72)
-            if abs(evTocco) > 0.05 {
-                Text((evTocco > 0 ? "+" : "−") + Compositore.numero(Double(abs(evTocco))) + " EV")
-                    .font(.din(13)).foregroundStyle(Tema.ambra).offset(y: 50)
-            }
+            Angoli(braccio: 12).stroke(Tema.ambra, lineWidth: cam.fuocoBloccato ? 2.5 : 1.5).frame(width: 72, height: 72)
+                .opacity(cam.lettura.cercaFuoco ? 0.45 : 1)
+            Text(cam.fuocoBloccato ? "Bloccato" : (abs(evTocco) > 0.05 ? (evTocco > 0 ? "+" : "−") + Compositore.numero(Double(abs(evTocco))) + " EV" : "Tocca ancora per bloccare"))
+                .font(.system(size: 12, weight: .medium)).foregroundStyle(Tema.ambra).fixedSize().offset(y: 50)
         }
-        .shadow(color: .black.opacity(0.5), radius: 1)
+        .shadow(color: .black.opacity(0.6), radius: 1.5)
+        .animation(.easeInOut(duration: 0.15), value: cam.lettura.cercaFuoco)
         .transition(.opacity)
+    }
+
+    private var bloccato: some View {
+        VStack {
+            Spacer()
+            Button { cam.sbloccaFuoco() } label: {
+                Label("Fuoco bloccato", systemImage: "lock.fill").font(.system(size: 13, weight: .semibold)).foregroundStyle(.black)
+                    .padding(.horizontal, 12).frame(height: 30).background(Tema.ambra, in: Capsule()).frame(height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Tocca per sbloccare")
+        }
+        .padding(.bottom, cam.pro ? 190 : 62)
     }
 
     private var senzaPermesso: some View {
@@ -235,10 +270,21 @@ struct VistaFotocamera: View {
     private func tocco(_ area: CGSize) -> some Gesture {
         SpatialTapGesture().onEnded { v in
             guard cam.permesso == .dato, !cam.disegna else { return }
-            if let c = convertiPunto { cam.motore.mettiAFuoco(c(v.location)) }
-            evTocco = 0
-            if !cam.pro { cam.manuali.ev = 0 }
-            withAnimation(.easeOut(duration: 0.15)) { fuoco = v.location }
+            let p = CGPoint(x: v.location.x / area.width, y: v.location.y / area.height)
+            // Secondo tocco nello stesso punto: blocca. Se era già bloccato, sblocca.
+            if let f = fuoco, hypot(f.x - v.location.x, f.y - v.location.y) < 44 {
+                if cam.fuocoBloccato {
+                    cam.sbloccaFuoco()
+                    withAnimation { fuoco = nil }
+                    return
+                }
+                cam.tocca(CGPoint(x: f.x / area.width, y: f.y / area.height), blocca: true)
+            } else {
+                cam.tocca(p, blocca: false)
+                evTocco = 0
+                if !cam.pro { cam.manuali.ev = 0 }
+                withAnimation(.easeOut(duration: 0.15)) { fuoco = v.location }
+            }
             nascondiFuoco()
         }
     }
@@ -412,6 +458,7 @@ struct VistaFotocamera: View {
                 }
             case "posa": cam.guida = Posa.tutte.first { $0.id == (Prova.valore("posa") ?? "fianco") }.map { GuidaPosa(posa: $0) }
             case "pose": mostraPose = true
+            case "fuoco": fuoco = CGPoint(x: 150, y: 260)
             case "pro": cam.cambiaPro()
             case "impostazioni": mostraImpostazioni = true
             default: break

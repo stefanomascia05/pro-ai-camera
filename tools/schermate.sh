@@ -19,18 +19,24 @@ schermo() { # nome, secondi, argomenti...
   xcrun simctl io "$DEV" screenshot --type=jpeg "$OUT/s-$n.jpg" > /dev/null 2>&1
 }
 P="$FOTO/palazzo.jpg"
-schermo camera 14 -foto "$P"
-schermo guarda 40 -foto "$P" -prova guarda
-xcrun simctl terminate "$DEV" $B
-xcrun simctl launch "$DEV" $B -foto "$P" -prova allinea -salvaInFoto NO; for i in 1 2 3 4 5 6; do sleep 8; xcrun simctl io "$DEV" screenshot --type=jpeg "$OUT/s-allinea$i.jpg" >/dev/null 2>&1; done
-schermo formato 14 -foto "$P" -formato 4:5
-schermo pro 16 -foto "$P" -prova pro
-schermo posa 18 -foto "$FOTO/caffe.jpg" -prova posa -posa fianco
-schermo pose 16 -foto "$FOTO/caffe.jpg" -prova pose
-schermo impostazioni 16 -foto "$P" -prova impostazioni
-schermo libreria 40 -foto "$P" -importa "$FOTO"
-i=0
-for s in look luce colore effetti ritaglio cornice; do schermo "ed-$s" 18 -foto "$P" -importa "$FOTO" -scheda $s -indice $((i % 4)); i=$((i+1)); done
+if [ "$PARTE" != "editor" ]; then
+  schermo camera 14 -foto "$P"
+  xcrun simctl terminate "$DEV" $B
+  xcrun simctl launch "$DEV" $B -foto "$P" -prova allinea -salvaInFoto NO; for i in 1 2 3 4 5; do sleep 9; xcrun simctl io "$DEV" screenshot --type=jpeg "$OUT/s-allinea$i.jpg" >/dev/null 2>&1; done
+  schermo formato 14 -foto "$P" -formato 4:5
+  schermo macro 14 -foto "$P" -macro NO -prova fuoco
+  schermo pro 16 -foto "$P" -prova pro
+  schermo posa 18 -foto "$FOTO/caffe.jpg" -prova posa -posa fianco
+  schermo impostazioni 16 -foto "$P" -prova impostazioni
+fi
+if [ "$PARTE" != "camera" ]; then
+  mkdir -p "$RUNNER_TEMP/miste" && cp "$FOTO"/*.jpg "$RUNNER_TEMP/miste/" && cp raw/lineare.dng "$RUNNER_TEMP/miste/z1.dng" 2>/dev/null
+  schermo libreria 50 -foto "$P" -importa "$RUNNER_TEMP/miste"
+  schermo raw 26 -foto "$P" -importa "$RUNNER_TEMP/miste" -scheda look -indice 0
+  schermo raw-luce 26 -foto "$P" -importa "$RUNNER_TEMP/miste" -scheda luce -indice 0
+  i=1
+  for s in look colore effetti ritaglio cornice; do schermo "ed-$s" 18 -foto "$P" -importa "$RUNNER_TEMP/miste" -scheda $s -indice $i; i=$((i % 4 + 1)); done
+fi
 xcrun simctl spawn "$DEV" log show --last 12m --predicate 'process == "ProAICamera" AND messageType >= 16' --style compact 2>/dev/null | tail -80 > "$OUT/registro.txt"
 ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i proai && cp ~/Library/Logs/DiagnosticReports/*roAI* "$OUT/" 2>/dev/null
 rm -f "$OUT"/err-*.txt; find "$OUT" -name 'log-*.txt' -size 0 -delete; true

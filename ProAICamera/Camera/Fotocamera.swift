@@ -74,6 +74,16 @@ final class Fotocamera {
     var disegna = false
     var messaggio: String?
 
+    // Fuoco e macro
+    private(set) var fuocoBloccato = false
+    var macro = UserDefaults.standard.object(forKey: "macro") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(macro, forKey: "macro")
+            motore.macro(macro)
+        }
+    }
+    @ObservationIgnored private var fuocoSoggetto: CGPoint?     // posizione del soggetto dentro il riquadro, 0...1
+
     // Pose
     var guida: GuidaPosa? { didSet { aggiornaGuida() } }
     private(set) var somiglianza: Double?
@@ -85,6 +95,7 @@ final class Fotocamera {
 
     @ObservationIgnored private var fotogrammaScansione: CVPixelBuffer?
     @ObservationIgnored private var giroScansione: Giro = .dritto
+    @ObservationIgnored private var puntoSoggetto: CGPoint?
     @ObservationIgnored private var zoomFinoA = Date.distantPast
     @ObservationIgnored private var allineatoDa: Date?
     @ObservationIgnored private var autoFatto = false
@@ -128,6 +139,7 @@ final class Fotocamera {
         default: permesso = .negato
         }
         guard permesso == .dato else { return }
+        motore.macro(macro)
         if !stato.pronta { configura() }
         motore.avvia()
         #endif
@@ -154,6 +166,7 @@ final class Fotocamera {
 
     func giraFotocamera() {
         frontale.toggle()
+        fuocoBloccato = false
         togliRiquadro()
         manuali = ImpostazioniManuali()
         configura()
@@ -216,6 +229,25 @@ final class Fotocamera {
         }
     }
 
+    // MARK: Fuoco
+
+    /// Punto dell'anteprima verticale (0...1) → coordinate del sensore.
+    private func versoSensore(_ p: CGPoint) -> CGPoint {
+        let x = min(1, max(0, p.x)), y = min(1, max(0, p.y))
+        return frontale ? CGPoint(x: y, y: x) : CGPoint(x: y, y: 1 - x)
+    }
+
+    func tocca(_ p: CGPoint, blocca: Bool) {
+        if manuali.fuoco != nil { manuali.fuoco = nil }     // un tocco riporta all'autofocus
+        fuocoBloccato = blocca
+        motore.mettiAFuoco(versoSensore(p), blocca: blocca)
+        if blocca { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+    }
+    func sbloccaFuoco() {
+        fuocoBloccato = false
+        motore.sblocca()
+    }
+
     // MARK: Ritaglio
 
     /// Zona che finirà nella foto, dentro l'anteprima 3:4.
@@ -251,6 +283,7 @@ final class Fotocamera {
                 self.proposte = esito.inquadrature
                 self.consigli = esito.consigli
                 self.evConsigliato = esito.esposizione
+                self.puntoSoggetto = Compositore.soggetto(esito.scena)?.fuoco
                 self.mira(prima)
             }
         }
@@ -260,6 +293,13 @@ final class Fotocamera {
         guard let b = fotogrammaScansione else { return }
         scelta = i
         autoFatto = false
+        fuocoSoggetto = nil
+        if !i.manuale, let f = puntoSoggetto, i.riquadro.contains(f) {
+            // Mette a fuoco il soggetto trovato, non il centro.
+            let p = giroScansione.versoAnteprima(CGRect(origin: f, size: .zero)).origin
+            let q = giroScansione.versoAnteprima(i.riquadro)
+            fuocoSoggetto = CGPoint(x: (p.x - q.minX) / q.width, y: (p.y - q.minY) / q.height)
+        }
         let r = i.manuale ? i.riquadro : giroScansione.versoAnteprima(i.riquadro)
         guard elaboratore.segui(b, r) else {
             togliRiquadro()
@@ -363,7 +403,13 @@ final class Fotocamera {
         }
 
         if allineato {
-            if !eraAllineato { allineatoDa = Date(); UINotificationFeedbackGenerator().notificationOccurred(.success) }
+            if !eraAllineato {
+                allineatoDa = Date()
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                if let f = fuocoSoggetto, !fuocoBloccato, manuali.fuoco == nil {
+                    motore.mettiAFuoco(versoSensore(CGPoint(x: r.minX + f.x * r.width, y: r.minY + f.y * r.height)), esposizione: false)
+                }
+            }
             if UserDefaults.standard.bool(forKey: "scattoAutomatico"), !autoFatto, let da = allineatoDa, Date().timeIntervalSince(da) > 0.45 {
                 autoFatto = true
                 scatta()

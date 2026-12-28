@@ -42,6 +42,8 @@ func griglia(_ celle: [(String, CIImage)], colonne: Int, cella: CGSize, _ nome: 
     salva(c.makeImage()!, nome)
 }
 
+let dati = DatiScatto(data: Date(timeIntervalSince1970: 1798470000), dispositivo: "iPhone", focale: 24, diaframma: 1.78, tempo: 1 / 125.0, iso: 80)
+
 // 1. Cubo: tempi e neutralità
 do {
     let t0 = Date()
@@ -60,11 +62,49 @@ do {
     }
 }
 
+// 1b. Gamma estesa: valori lineari oltre 1 devono rientrare senza tagli
+do {
+    for (nome, c, tetto) in [("neutra", Colore(), Float(1)), ("tetto 4", Colore(), 4), ("+1 EV", { var c = Colore(); c.esposizione = 1; return c }(), 1), ("caldo, luci -1, tetto 4", { var c = Colore(); c.temperatura = 0.5; c.luci = -1; return c }(), 4)] {
+        var r = Ricetta(); r.colore = c
+        var o = Pellicola.Opzioni(); o.tetto = tetto
+        var riga = "gamma \(nome):"
+        for v in [0.002, 0.02, 0.18, 0.5, 1.0, 2.0, 4.0] {
+            let i = CIImage(color: CIColor(red: v, green: v, blue: v, colorSpace: Pellicola.lineare)!).cropped(to: CGRect(x: 0, y: 0, width: 64, height: 64))
+            var p = [Float](repeating: 0, count: 4)
+            p.withUnsafeMutableBytes { motore.contesto.render(motore.rendi(i, r, dati: dati, o), toBitmap: $0.baseAddress!, rowBytes: 16, bounds: CGRect(x: 30, y: 30, width: 1, height: 1), format: .RGBAf, colorSpace: Pellicola.lineare) }
+            let atteso = inLineare(Sviluppo(colore: c, look: Look.tutti[0], forza: 1).applica(Base(c, tetto: tetto).applica(RGB(repeating: Float(v)))))
+            riga += String(format: " %.3g→%.3f/%.3f/%.3f (%.3f)", v, p[0], p[1], p[2], atteso.y)
+        }
+        print(riga)
+    }
+}
+
 let foto = ["gatto.jpg", "caffe.jpg", "razzo.jpg", "palazzo.jpg"]
-let dati = DatiScatto(data: Date(timeIntervalSince1970: 1798470000), dispositivo: "iPhone", focale: 24, diaframma: 1.78, tempo: 1 / 125.0, iso: 80)
+
+// 2a. RAW
+if CommandLine.arguments.count > 4 {
+    let cart = CommandLine.arguments[4]
+    for n in ((try? FileManager.default.contentsOfDirectory(atPath: cart)) ?? []).sorted() {
+        let u = URL(fileURLWithPath: cart + "/" + n)
+        guard let f = CIRAWFilter(imageURL: u) else { print("RAW", n, "CIRAWFilter nil"); continue }
+        print("RAW", n, "nativa", f.nativeSize, "uscita", f.outputImage?.extent ?? .null, "orientamento", f.orientation.rawValue, "boost", f.boostAmount, "tono locale", f.isLocalToneMapSupported, f.localToneMapAmount, "EDR", f.extendedDynamicRangeAmount, "esposizione base", f.baselineExposure)
+        let t0 = Date()
+        guard let s = Negativo.apri(u, latoMax: 1600) else { print("   Negativo nil"); continue }
+        print("   aperto", s.immagine.extent, "tetto", s.tetto, "media", motore.misura(s.immagine).media, String(format: "%.0f ms", Date().timeIntervalSince(t0) * 1000))
+        var celle: [(String, CIImage)] = []
+        for l in Look.tutti {
+            var r = Ricetta(); r.look = l.id; r.effetti = l.effetti(da: Effetti())
+            var o = Pellicola.Opzioni(); o.tetto = s.tetto
+            celle.append((l.nome, motore.fissa(motore.rendi(s.immagine, r, dati: dati, o))!))
+        }
+        for ev in [Float(-1.5), 1.5, 3] { var r = Ricetta(); r.colore.esposizione = ev; var o = Pellicola.Opzioni(); o.tetto = s.tetto; celle.append(("EV \(ev)", motore.fissa(motore.rendi(s.immagine, r, dati: dati, o))!)) }
+        griglia(celle, colonne: 6, cella: CGSize(width: 330, height: 270), "raw-\(n).jpg")
+        if let p = Negativo.apri(u, latoMax: nil), let cg = motore.contesto.createCGImage(motore.rendi(p.immagine, Ricetta(), dati: dati), from: p.immagine.extent.integral, format: .RGBA8, colorSpace: Pellicola.p3) { print("   piena risoluzione", cg.width, cg.height) } else { print("   piena risoluzione FALLITA") }
+    }
+}
 
 // 2. Look
-for f in ["gatto.jpg", "palazzo.jpg", "caffe.jpg"] {
+for f in ["gatto.jpg", "palazzo.jpg", "caffe.jpg", "razzo.jpg"] {
     let ci = CIImage(cgImage: carica(f))
     let celle = Look.tutti.map { l -> (String, CIImage) in
         var r = Ricetta(); r.look = l.id; r.effetti = l.effetti(da: Effetti())

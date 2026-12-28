@@ -95,7 +95,6 @@ struct Stadio {
     let c: Colore
     let luce: Tabella, rosso: Tabella, verde: Tabella, blu: Tabella
     let curvaAttiva: Bool, bandeAttive: Bool, ruoteAttive: Bool
-    let guadagni: RGB
     let matrice: simd_float3x3?
     let offOmbre: SIMD2<Float>, offMedi: SIMD2<Float>, offLuci: SIMD2<Float>
     private static let angoli: [Float] = Tinta.allCases.map(\.gradi)
@@ -109,11 +108,6 @@ struct Stadio {
         curvaAttiva = !(luce.identita && rosso.identita && verde.identita && blu.identita)
         bandeAttive = c.bande.contains { !$0.neutra }
         ruoteAttive = !(c.ruotaOmbre.neutra && c.ruotaMedi.neutra && c.ruotaLuci.neutra)
-
-        let t = c.temperatura, g = c.verdeMagenta
-        var k = RGB(1 + 0.30 * t, 1 - 0.18 * g, 1 - 0.34 * t)
-        k += RGB(0.05 * g, 0, 0.05 * g)
-        guadagni = k / max(0.2, simd_dot(k, RGB(0.2126, 0.7152, 0.0722)))
 
         if c.calibrazione.neutra {
             matrice = nil
@@ -159,21 +153,6 @@ struct Stadio {
         if c.bianchi != 0 { x += c.bianchi * 0.16 * x * x * x }
         if c.neri != 0 { let q = u * u; x += c.neri * 0.09 * q * q }
         return min(1, max(0, x))
-    }
-
-    func esposizioneEBianco(_ colore: RGB) -> RGB {
-        guard c.esposizione != 0 || c.temperatura != 0 || c.verdeMagenta != 0 else { return colore }
-        var l = inLineare(colore) * guadagni
-        if c.esposizione != 0 {
-            l *= powf(2, c.esposizione)
-        }
-        // Spalla morbida: le alte luci si comprimono invece di bruciarsi di colpo.
-        func spalla(_ v: Float) -> Float {
-            let a: Float = 0.72
-            return v <= a ? v : a + (1 - a) * (1 - expf(-(v - a) / (1 - a)))
-        }
-        if c.esposizione > 0 { l = RGB(spalla(l.x), spalla(l.y), spalla(l.z)) }
-        return inGamma(simd_clamp(l, RGB(repeating: 0), RGB(repeating: 1)))
     }
 
     func resto(_ colore: RGB) -> RGB {
@@ -232,7 +211,7 @@ struct Stadio {
                 lab.z += o.y
                 lab.x = min(1, max(0, L + (c.ruotaOmbre.luce * po + c.ruotaMedi.luce * pm + c.ruotaLuci.luce * pl) * 0.12 * min(1, L / 0.1)))
             }
-            x = inGamma(rientra(OKLab.a(lab), lab))
+            x = inGamma(rientra(lab))
         }
         if c.sbiadito != 0 {
             let f = c.sbiadito
@@ -241,50 +220,199 @@ struct Stadio {
         return simd_clamp(x, RGB(repeating: 0), RGB(repeating: 1))
     }
 
-    /// Se un colore esce dalla gamma lo desatura quanto basta, senza cambiare tinta.
-    private func rientra(_ rgb: RGB, _ lab: RGB) -> RGB {
-        if rgb.min() >= -0.001 && rgb.max() <= 1.001 { return simd_clamp(rgb, RGB(repeating: 0), RGB(repeating: 1)) }
-        var basso: Float = 0, alto: Float = 1
-        var r = rgb
-        for _ in 0..<7 {
-            let k = (basso + alto) / 2
-            r = OKLab.a(RGB(min(1, lab.x), lab.y * k, lab.z * k))
-            if r.min() >= -0.001 && r.max() <= 1.001 { basso = k } else { alto = k }
+}
+
+/// Se un colore esce dalla gamma lo desatura quanto basta, senza cambiare tinta né luminosità.
+func rientra(_ lab: RGB) -> RGB {
+    let l = min(1, lab.x)
+    let rgb = OKLab.a(RGB(l, lab.y, lab.z))
+    if rgb.min() >= -0.0005 && rgb.max() <= 1.0005 { return simd_clamp(rgb, RGB(repeating: 0), RGB(repeating: 1)) }
+    var basso: Float = 0, alto: Float = 1
+    for _ in 0..<9 {
+        let k = (basso + alto) / 2
+        let r = OKLab.a(RGB(l, lab.y * k, lab.z * k))
+        if r.min() >= -0.0005 && r.max() <= 1.0005 { basso = k } else { alto = k }
+    }
+    return simd_clamp(OKLab.a(RGB(l, lab.y * basso, lab.z * basso)), RGB(repeating: 0), RGB(repeating: 1))
+}
+
+/// Primo passo, uguale per tutti: dai dati lineari (anche oltre il bianco, come nei RAW) ai valori 0...1.
+/// Esposizione e bilanciamento agiscono sulla luce vera; le alte luci rientrano con una spalla morbida.
+struct Base {
+    let guadagni: RGB
+    let bianco: Float           // valore lineare che diventa bianco pieno
+    let ginocchio: Float
+
+    init(_ c: Colore, tetto: Float) {
+        let m = powf(2, c.esposizione)
+        let g = Base.bilancia(c.temperatura, c.verdeMagenta)
+        guadagni = g * m
+        bianco = max(1, max(1, tetto) * m * g.max())
+        // Con "Alte luci" negativo la compressione parte prima e recupera più dettaglio.
+        ginocchio = 0.5 * (1 + min(0, c.luci) * 0.6)
+    }
+
+    static func bilancia(_ t: Float, _ g: Float) -> RGB {
+        var k = RGB(1 + 0.30 * t, 1 - 0.18 * g, 1 - 0.34 * t)
+        k += RGB(0.05 * g, 0, 0.05 * g)
+        return k / max(0.2, simd_dot(k, RGB(0.2126, 0.7152, 0.0722)))
+    }
+
+    var neutra: Bool { bianco <= 1.0001 && simd_distance(guadagni, RGB(repeating: 1)) < 1e-4 }
+
+    @inline(__always) func spalla(_ x: Float) -> Float {
+        guard bianco > 1.0001, x > ginocchio else { return min(1, max(0, x)) }
+        let s = (bianco - ginocchio) / (1 - ginocchio)
+        let t = min(1, (x - ginocchio) / (bianco - ginocchio))
+        return ginocchio + (1 - ginocchio) * (s * t / (1 + (s - 1) * t))
+    }
+
+    func applica(_ l: RGB) -> RGB {
+        let v = simd_max(l, RGB(repeating: 0)) * guadagni
+        return inGamma(RGB(spalla(v.x), spalla(v.y), spalla(v.z)))
+    }
+
+    /// Tabella per CIColorCurves: ingresso codificato sRGB da 0 a `dominio`, uscita 0...1.
+    func tabella(_ n: Int, dominio: Float) -> Data {
+        var d = [Float](repeating: 0, count: n * 3)
+        for i in 0..<n {
+            let o = applica(RGB(repeating: inLineare(dominio * Float(i) / Float(n - 1))))
+            d[i * 3] = o.x
+            d[i * 3 + 1] = o.y
+            d[i * 3 + 2] = o.z
         }
-        return simd_clamp(OKLab.a(RGB(min(1, lab.x), lab.y * basso, lab.z * basso)), RGB(repeating: 0), RGB(repeating: 1))
+        return d.withUnsafeBufferPointer { Data(buffer: $0) }
     }
 }
 
+/// La pellicola: riceve e restituisce valori sRGB 0...1.
+struct Emulsione {
+    private let f: Film
+    private let luce: Tabella, rosso: Tabella, verde: Tabella, blu: Tabella
+    private let guadagni: RGB?
+    private let dT: [Float], dS: [Float], dL: [Float]
+    private let conBande: Bool, conViraggio: Bool
+    private let vO: SIMD2<Float>, vM: SIMD2<Float>, vL: SIMD2<Float>
+    private static let angoli: [Float] = Tinta.allCases.map(\.gradi)
+
+    init(_ f: Film) {
+        self.f = f
+        luce = Tabella(f.luce)
+        rosso = Tabella(f.rosso)
+        verde = Tabella(f.verde)
+        blu = Tabella(f.blu)
+        guadagni = f.caldo != 0 || f.magenta != 0 ? Base.bilancia(f.caldo, f.magenta) : nil
+        dT = Tinta.allCases.map { (f.bande[$0]?.x ?? 0) * .pi / 180 }
+        dS = Tinta.allCases.map { f.bande[$0]?.y ?? 0 }
+        dL = Tinta.allCases.map { f.bande[$0]?.z ?? 0 }
+        conBande = !f.bande.isEmpty
+        conViraggio = f.ombre.y != 0 || f.medi.y != 0 || f.luci.y != 0
+        func v(_ r: SIMD2<Float>) -> SIMD2<Float> { SIMD2(cosf(r.x * .pi / 180), sinf(r.x * .pi / 180)) * r.y * 0.11 }
+        vO = v(f.ombre)
+        vM = v(f.medi)
+        vL = v(f.luci)
+    }
+
+    @inline(__always) private func limita(_ x: Float) -> Float { min(1, max(0, x)) }
+    @inline(__always) private func gradi(_ y: Float, _ x: Float) -> Float {
+        let g = atan2f(y, x) * 180 / .pi
+        return g < 0 ? g + 360 : g
+    }
+
+    func applica(_ c: RGB) -> RGB {
+        var l = inLineare(c)
+        let partenza = OKLab.da(l)
+        if let guadagni { l *= guadagni }
+        if let m = f.mono {
+            l = RGB(repeating: limita(simd_dot(l, m)))
+        } else if f.densita != 1 {
+            // Densità dei coloranti: allontana i canali tra loro in scala logaritmica.
+            let e: Float = 0.004
+            let d = RGB(-log10f(max(0, l.x) + e), -log10f(max(0, l.y) + e), -log10f(max(0, l.z) + e))
+            let media = simd_dot(d, RGB(0.30, 0.50, 0.20))
+            let k = RGB(repeating: media) + (d - media) * f.densita
+            l = simd_max(RGB(powf(10, -k.x) - e, powf(10, -k.y) - e, powf(10, -k.z) - e), RGB(repeating: 0))
+        }
+        var x = inGamma(simd_clamp(l, RGB(repeating: 0), RGB(repeating: 1)))
+        x = RGB(rosso(luce(x.x)), verde(luce(x.y)), blu(luce(x.z)))
+        var lab = OKLab.da(inLineare(x))
+        let colore = f.mono == nil
+
+        if colore {
+            let croma = (lab.y * lab.y + lab.z * lab.z).squareRoot()
+            var forza: Float = 1
+            if conBande && croma > 1e-4 {
+                let g = gradi(lab.z, lab.y)
+                let a = Emulsione.angoli
+                let n = a.count
+                var i = n - 1
+                for j in 0..<n where g >= a[j] { i = j }
+                let k = (i + 1) % n
+                let g0 = a[i]
+                let g1 = a[k] <= g0 ? a[k] + 360 : a[k]
+                var t = ((g < g0 ? g + 360 : g) - g0) / (g1 - g0)
+                t = t * t * (3 - 2 * t)
+                func tra(_ v: [Float]) -> Float { v[i] * (1 - t) + v[k] * t }
+                let w = min(1, croma / 0.05)
+                // La zona degli incarnati si sposta meno delle altre.
+                let p = expf(-powf((g - 55) / 20, 2)) * limita((croma - 0.02) / 0.03) * limita((0.17 - croma) / 0.05) * limita((lab.x - 0.35) / 0.15)
+                let tieni = 1 - 0.6 * p
+                let r = tra(dT) * w * tieni
+                forza = max(0, 1 + tra(dS) * w * tieni)
+                let y = lab.y * cosf(r) - lab.z * sinf(r), z = lab.y * sinf(r) + lab.z * cosf(r)
+                lab = RGB(limita(lab.x + tra(dL) * 0.16 * min(1, croma / 0.14) * tieni), y * forza, z * forza)
+            }
+            var s = 1 + f.saturazione
+            s *= 1 - f.satOmbre * powf(limita((0.32 - lab.x) / 0.32), 1.3)
+            s *= 1 - f.satLuci * powf(limita((lab.x - 0.80) / 0.20), 1.2)
+            lab.y *= s
+            lab.z *= s
+        }
+        if conViraggio {
+            let L = lab.x
+            let o = vO * powf(max(0, 1 - L), 1.6) + vM * max(0, 1 - abs(L - 0.55) / 0.45) + vL * powf(max(0, L), 2.2)
+            let t = min(1, L / 0.14) * limita((1.015 - L) / 0.09)
+            lab.y += o.x * t
+            lab.z += o.y * t
+        }
+        if colore {
+            let ci = (partenza.y * partenza.y + partenza.z * partenza.z).squareRoot()
+            let hi = gradi(partenza.z, partenza.y)
+            let w = expf(-powf((hi - 54) / 19, 2)) * limita((ci - 0.018) / 0.025) * limita((0.150 - ci) / 0.045) * limita((partenza.x - 0.30) / 0.15) * f.pelle
+            let co = (lab.y * lab.y + lab.z * lab.z).squareRoot(), ho = atan2f(lab.z, lab.y)
+            var cn = co + (min(co, ci * f.cromaPelle) - co) * w
+            var dh = (hi + f.tintaPelle) * .pi / 180 - ho
+            dh = atan2f(sinf(dh), cosf(dh))
+            let hn = ho + dh * w * 0.6
+            // I coloranti veri hanno un limite: i colori elettrici si comprimono invece di gridare.
+            let T = f.tettoCroma
+            if cn > T { let q = cn - T; cn = T + q / (1 + q / 0.075) }
+            lab.y = cn * cosf(hn)
+            lab.z = cn * sinf(hn)
+        }
+        return inGamma(rientra(lab))
+    }
+}
+
+/// Secondo passo: pellicola e regolazioni dell'utente, riunite in un cubo LUT.
 struct Sviluppo {
     let utente: Stadio
-    let look: Look
-    let stadioLook: Stadio
+    let film: Emulsione?
     let forza: Float
-    /// Quando la sorgente è un RAW l'esposizione è già stata applicata in fase di decodifica.
-    init(colore: Colore, look: Look, forza: Float, esposizioneGiaFatta: Bool = false) {
-        var c = colore
-        if esposizioneGiaFatta { c.esposizione = 0 }
-        utente = Stadio(c)
-        self.look = look
-        stadioLook = Stadio(look.colore)
+
+    init(colore: Colore, look: Look, forza: Float) {
+        utente = Stadio(colore)
+        film = forza > 0 ? look.film.map(Emulsione.init) : nil
         self.forza = forza
     }
 
     func applica(_ ingresso: RGB) -> RGB {
-        var x = utente.esposizioneEBianco(ingresso)
-        if look.id != "originale" && forza > 0 {
-            var y = stadioLook.esposizioneEBianco(x)
-            if let m = look.mono {
-                let l = inLineare(y)
-                y = RGB(repeating: inGamma(min(1, max(0, simd_dot(l, m)))))
-            }
-            y = stadioLook.resto(y)
-            x += (y - x) * forza
-        }
+        var x = ingresso
+        if let film { x += (film.applica(x) - x) * forza }
         return utente.resto(x)
     }
 
-    /// Cubo per CIColorCubeWithColorSpace: il rosso varia più velocemente.
+    /// Cubo per CIColorCube: il rosso varia più velocemente.
     func cubo(_ n: Int) -> Data {
         var dati = [Float](repeating: 1, count: n * n * n * 4)
         let passo = 1 / Float(n - 1)
