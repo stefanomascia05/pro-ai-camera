@@ -1,0 +1,56 @@
+Test Case '-[ProveUI.ProveUI testLibreria]' started.
+ok prima fila libera (2.842170943040401e-14, 116.0, 132.66666666666666, 132.66666666666663)
+ok torna
+ok libreria
+ok prima fila libera (2.842170943040401e-14, 116.0, 132.66666666666666, 132.66666666666663)
+ok torna
+ok libreria
+ok prima fila libera (2.842170943040401e-14, 116.0, 132.66666666666666, 132.66666666666663)
+ok torna
+ok libreria
+ok elimina dal menu
+ok conferma
+ok la foto è sparita: 4 → 3
+FINE con 0 intoppi
+Test Case '-[ProveUI.ProveUI testLibreria]' passed (116.377 seconds).
+** TEST EXECUTE SUCCEEDED **
+    t =   105.34s         Find the Target Application 'com.stefanomascia.proaicamera'
+    t =   105.40s         Find the Target Application 'com.stefanomascia.proaicamera'
+    t =   105.77s     Wait for com.stefanomascia.proaicamera to idle
+DIARIO: ok elimina dal menu
+    t =   109.04s Waiting 25.0s for "Elimina" Button to exist
+    t =   110.05s     Checking `Expect predicate `existsNoRetry == 1` for object "Elimina" Button`
+    t =   110.05s         Checking existence of `"Elimina" Button`
+    t =   110.35s Find the "Elimina" Button
+    t =   110.59s Tap Target Application 'com.stefanomascia.proaicamera'[0.00, 0.00] -> (201.0, 517.3)
+    t =   110.59s     Wait for com.stefanomascia.proaicamera to idle
+    t =   110.60s     Find the Target Application 'com.stefanomascia.proaicamera'
+    t =   110.65s     Check for interrupting elements affecting "Pro AI Camera" Application
+    t =   110.72s     Synthesize event
+    t =   110.72s         Find the Target Application 'com.stefanomascia.proaicamera'
+    t =   110.77s         Find the Target Application 'com.stefanomascia.proaicamera'
+    t =   110.81s         Find the Target Application 'com.stefanomascia.proaicamera'
+    t =   111.17s     Wait for com.stefanomascia.proaicamera to idle
+DIARIO: ok conferma
+    t =   115.49s Get number of matches for: Elements matching predicate '"foto" IN identifiers'
+    t =   115.60s Get number of matches for: Elements matching predicate '"foto" IN identifiers'
+DIARIO: ok la foto è sparita: 4 → 3
+    t =   115.69s Tear Down
+DIARIO: FINE con 0 intoppi
+Test Case '-[ProveUI.ProveUI testLibreria]' passed (116.377 seconds).
+Test Suite 'ProveUI' passed at 2026-12-28 22:56:48.066.
+	 Executed 1 test, with 0 failures (0 unexpected) in 116.377 (116.381) seconds
+Test Suite 'ProveUI.xctest' passed at 2026-12-28 22:56:48.068.
+	 Executed 1 test, with 0 failures (0 unexpected) in 116.377 (116.383) seconds
+Test Suite 'Selected tests' passed at 2026-12-28 22:56:48.069.
+	 Executed 1 test, with 0 failures (0 unexpected) in 116.377 (116.384) seconds
+2026-12-28 22:56:50.138 xcodebuild[7082:25591] [MT] IDETestOperationsObserverDebug: 170.429 elapsed -- Testing started completed.
+2026-12-28 22:56:50.138 xcodebuild[7082:25591] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-28 22:56:50.138 xcodebuild[7082:25591] [MT] IDETestOperationsObserverDebug: 170.429 sec, +170.429 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/pro-ai-camera/pro-ai-camera/build-sim/Logs/Test/Test-ProAICamera-2026.12.28_22-53-49-+0000.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
