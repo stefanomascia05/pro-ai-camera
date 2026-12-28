@@ -1,0 +1,96 @@
+Test Case '-[ProveUI.ProveUI testAllineamento]' started.
+ok propone un'inquadratura
+ok libreria
+ok da allineato scatta da solo
+FINE con 0 intoppi
+Test Case '-[ProveUI.ProveUI testAllineamento]' passed (57.547 seconds).
+Test Case '-[ProveUI.ProveUI testFotocamera]' started.
+ok la fotocamera si apre
+ok flash
+ok flash
+ok flash
+ok zoom 2
+ok zoom 1
+ok macro
+ok macro
+ok autoscatto
+ok 3 secondi
+ok scatta con autoscatto
+ok autoscatto
+ok spento
+ok formato
+ok 4:5
+ok formato
+ok 3:4
+ok sblocca il fuoco
+ok trova
+ok propone un'inquadratura
+ok togli
+ok riquadro
+ok il riquadro disegnato resta
+ok togli
+ok Pro
+ok ISO
+ghiera ISO = ISO 228
+ok Auto
+ok tempo
+ghiera Tempo = 1/128
+ok RAW
+ok torna a Foto
+ok Pose
+ok posa
+ok la sagoma compare
+ok specchia
+ok togli la posa
+ok impostazioni
+ok chiudi
+ok frontale
+ok posteriore
+ok scatta
+ok libreria
+ok gli scatti sono in libreria: 3
+ok torna
+ok si torna alla fotocamera
+FINE con 0 intoppi
+Test Case '-[ProveUI.ProveUI testFotocamera]' passed (199.621 seconds).
+** TEST EXECUTE SUCCEEDED **
+    t =   188.26s     Wait for com.stefanomascia.proaicamera to idle
+DIARIO: ok libreria
+    t =   192.72s Get number of matches for: Elements matching predicate '"foto" IN identifiers'
+    t =   192.93s Get number of matches for: Elements matching predicate '"foto" IN identifiers'
+DIARIO: ok gli scatti sono in libreria: 3
+    t =   193.09s Waiting 25.0s for "Torna alla fotocamera" Button to exist
+    t =   194.13s     Checking `Expect predicate `existsNoRetry == 1` for object "Torna alla fotocamera" Button`
+    t =   194.13s         Checking existence of `"Torna alla fotocamera" Button`
+    t =   194.49s Find the "Torna alla fotocamera" Button
+    t =   194.71s Tap Target Application 'com.stefanomascia.proaicamera'[0.00, 0.00] -> (38.0, 84.0)
+    t =   194.71s     Wait for com.stefanomascia.proaicamera to idle
+    t =   194.72s     Find the Target Application 'com.stefanomascia.proaicamera'
+    t =   194.77s     Check for interrupting elements affecting "Pro AI Camera" Application
+    t =   194.86s     Synthesize event
+    t =   194.86s         Find the Target Application 'com.stefanomascia.proaicamera'
+    t =   194.93s         Find the Target Application 'com.stefanomascia.proaicamera'
+    t =   195.05s         Find the Target Application 'com.stefanomascia.proaicamera'
+    t =   195.45s     Wait for com.stefanomascia.proaicamera to idle
+DIARIO: ok torna
+    t =   198.35s Find the "Scatta" Button
+DIARIO: ok si torna alla fotocamera
+    t =   198.49s Tear Down
+DIARIO: FINE con 0 intoppi
+Test Case '-[ProveUI.ProveUI testFotocamera]' passed (199.621 seconds).
+Test Suite 'ProveUI' passed at 2026-12-28 22:24:35.544.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 257.168 (257.171) seconds
+Test Suite 'ProveUI.xctest' passed at 2026-12-28 22:24:35.545.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 257.168 (257.172) seconds
+Test Suite 'Selected tests' passed at 2026-12-28 22:24:35.545.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 257.168 (257.173) seconds
+2026-12-28 22:24:37.101 xcodebuild[15696:49166] [MT] IDETestOperationsObserverDebug: 283.392 elapsed -- Testing started completed.
+2026-12-28 22:24:37.101 xcodebuild[15696:49166] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-28 22:24:37.101 xcodebuild[15696:49166] [MT] IDETestOperationsObserverDebug: 283.392 sec, +283.391 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/pro-ai-camera/pro-ai-camera/build-sim/Logs/Test/Test-ProAICamera-2026.12.28_22-19-43-+0000.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
