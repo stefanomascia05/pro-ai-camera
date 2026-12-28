@@ -235,7 +235,8 @@ struct VistaFotocamera: View {
             Angoli(braccio: 12).stroke(Tema.ambra, lineWidth: cam.fuocoBloccato ? 2.5 : 1.5).frame(width: 72, height: 72)
                 .opacity(cam.lettura.cercaFuoco ? 0.45 : 1)
             Text(cam.fuocoBloccato ? "Bloccato" : (abs(evTocco) > 0.05 ? (evTocco > 0 ? "+" : "−") + Compositore.numero(Double(abs(evTocco))) + " EV" : "Tocca ancora per bloccare"))
-                .font(.system(size: 12, weight: .medium)).foregroundStyle(Tema.ambra).fixedSize().offset(y: 50)
+                .font(.system(size: 12, weight: .medium)).foregroundStyle(Tema.ambra).fixedSize()
+                .padding(.horizontal, 8).padding(.vertical, 3).background(.black.opacity(0.55), in: Capsule()).offset(y: 54)
         }
         .shadow(color: .black.opacity(0.6), radius: 1.5)
         .animation(.easeInOut(duration: 0.15), value: cam.lettura.cercaFuoco)

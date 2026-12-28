@@ -24,10 +24,10 @@ if [ "$PARTE" != "editor" ]; then
   xcrun simctl terminate "$DEV" $B
   xcrun simctl launch "$DEV" $B -foto "$P" -prova allinea -salvaInFoto NO; for i in 1 2 3 4 5; do sleep 9; xcrun simctl io "$DEV" screenshot --type=jpeg "$OUT/s-allinea$i.jpg" >/dev/null 2>&1; done
   schermo formato 14 -foto "$P" -formato 4:5
-  schermo macro 14 -foto "$P" -macro NO -prova fuoco
-  schermo pro 16 -foto "$P" -prova pro
-  schermo posa 18 -foto "$FOTO/caffe.jpg" -prova posa -posa fianco
-  schermo impostazioni 16 -foto "$P" -prova impostazioni
+  schermo macro 30 -foto "$P" -macro NO -prova fuoco
+  schermo pro 40 -foto "$P" -prova pro
+  schermo posa 40 -foto "$FOTO/caffe.jpg" -prova posa -posa fianco
+  schermo impostazioni 40 -foto "$P" -prova impostazioni
 fi
 if [ "$PARTE" != "camera" ]; then
   mkdir -p "$RUNNER_TEMP/miste" && cp "$FOTO"/*.jpg "$RUNNER_TEMP/miste/" && cp raw/lineare.dng "$RUNNER_TEMP/miste/z1.dng" 2>/dev/null
