@@ -28,8 +28,10 @@ jobs:
           XCODE=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
           if [ -n "$XCODE" ]; then sudo xcode-select -s "$XCODE"; fi
           xcodebuild -version
-          brew install xcodegen > /dev/null
-          xcodegen generate
+          # Dal rilascio ufficiale: brew a volte resta fermo per minuti.
+          curl -fsSL --retry 3 --max-time 120 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
           mkdir -p "$RUNNER_TEMP/out"
       - name: Compila
         run: |
