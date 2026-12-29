@@ -16,18 +16,20 @@ enum CopiaStile {
         if bianconero { c.saturazione = -1 } else {
             // Quanto è colorato nel complesso, guardando i colori più pieni e non le superfici grigie.
             let dopo = sviluppa(t, c).map(croma).sorted()
-            let k = crome[crome.count * 80 / 100] / max(0.012, dopo[dopo.count * 80 / 100])
-            c.saturazione = min(0.45, max(-0.55, (k - 1) * 0.65))
+            // Metà del confronto è con una foto tipica: un soggetto molto acceso non deve ingannare.
+            let k = crome[crome.count * 80 / 100] / (0.45 * dopo[dopo.count * 80 / 100] + 0.55 * 0.085)
+            c.saturazione = min(0.28, max(-0.42, (k - 1) * 0.5))
             bande(&c, labR, sviluppa(t, c))
         }
-        // Dominanti di ombre, mezzi toni e luci: si correggono per tentativi, perché le tre zone si sovrappongono.
-        let meta = medie(labR)
+        // Dominanti di ombre, mezzi toni e luci: contano solo le zone quasi grigie del riferimento, che rivelano il viraggio
+        // e non i colori della scena. Si cercano i viraggi che danno la stessa tinta a una scala di grigi.
+        let meta = medie(labR), grigi = (2...30).map { RGB(repeating: Float($0) / 32) }
         var o = [SIMD2<Float>](repeating: .zero, count: 3)
-        for _ in 0..<7 {
-            let ora = medie(sviluppa(t, c))
+        for _ in 0..<8 {
+            let ora = medie(sviluppa(grigi, c), prudente: false)
             for z in 0..<3 {
-                o[z] += (meta[z] - ora[z]) * 0.55
-                let l = simd_length(o[z]), m: Float = 0.062
+                o[z] += (meta[z] - ora[z]) * 0.6
+                let l = simd_length(o[z]), m: Float = 0.055
                 if l > m { o[z] *= m / l }
             }
             c.ruotaOmbre = ruota(o[0])
@@ -91,15 +93,19 @@ enum CopiaStile {
         return punti
     }
 
-    /// Dominante media delle tre zone. Pesano di più i punti quasi grigi: un prato verde non è una dominante verde.
-    private static func medie(_ v: [RGB]) -> [SIMD2<Float>] {
-        var s = [SIMD3<Float>](repeating: .zero, count: 3)
+    /// Tinta media delle tre zone. Con `prudente` pesano solo i punti quasi grigi, e se sono pochi il risultato si avvicina a zero.
+    private static func medie(_ v: [RGB], prudente: Bool = true) -> [SIMD2<Float>] {
+        var s = [SIMD3<Float>](repeating: .zero, count: 3), tutto = SIMD3<Float>(repeating: 0)
         for l in v {
-            let c = croma(l), n = expf(-(c / 0.075) * (c / 0.075)) + 0.02
+            let c = croma(l), n = prudente ? expf(-(c / 0.045) * (c / 0.045)) : 1
             let w = [powf(max(0, 1 - l.x), 1.6), max(0, 1 - abs(l.x - 0.55) / 0.45), powf(max(0, l.x), 1.8)]
-            for z in 0..<3 { s[z] += SIMD3(l.y, l.z, 1) * w[z] * n }
+            for z in 0..<3 { s[z] += SIMD3(l.y, l.z, 1) * w[z] * n; tutto[z] += w[z] }
         }
-        return s.map { $0.z > 1 ? SIMD2($0.x, $0.y) / $0.z : .zero }
+        return (0..<3).map { z in
+            guard s[z].z > 0.5 else { return .zero }
+            let quota = s[z].z / max(1, tutto[z])
+            return SIMD2(s[z].x, s[z].y) / s[z].z * (prudente ? min(1, quota / 0.18) : 1)
+        }
     }
 
     /// Tinta e forza di ogni colore, solo per quelli presenti in entrambe le foto.
@@ -126,9 +132,9 @@ enum CopiaStile {
             var d = atan2f(x.dir.y, x.dir.x) - atan2f(y.dir.y, y.dir.x)
             d = atan2f(sinf(d), cosf(d))
             // La pelle sta tra rosso e arancio: lì si va piano.
-            let piano: Float = i == .rosso || i == .arancio ? 0.4 : 0.75
-            c.bande[i.rawValue].tinta = min(0.5, max(-0.5, d / 0.55)) * fiducia * piano
-            c.bande[i.rawValue].saturazione = min(0.4, max(-0.4, x.croma / max(0.02, y.croma) - 1)) * fiducia * piano
+            let piano: Float = i == .rosso || i == .arancio || i == .magenta ? 0.2 : 0.55
+            c.bande[i.rawValue].tinta = min(0.45, max(-0.45, d / 0.55)) * fiducia * piano
+            c.bande[i.rawValue].saturazione = min(0.35, max(-0.35, x.croma / max(0.02, y.croma) - 1)) * fiducia * piano
         }
     }
     private static func dist(_ a: Float, _ b: Float) -> Float { let d = abs(a - b).truncatingRemainder(dividingBy: 360); return min(d, 360 - d) }

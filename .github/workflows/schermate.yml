@@ -24,7 +24,7 @@ jobs:
       matrix:
         include: >-
           ${{ fromJSON(inputs.prova && format('[{{"parte":"singola","test":"{0}"}}]', inputs.prova)
-          || '[{"parte":"camera","test":"testFotocamera testAllineamento"},{"parte":"editor","test":"testEditor"},{"parte":"libreria","test":"testLibreria"},{"parte":"nuove","test":"testLookRaffica testSoggettoInsieme"}]') }}
+          || '[{"parte":"camera","test":"testFotocamera testAllineamento"},{"parte":"editor","test":"testEditor"},{"parte":"libreria","test":"testLibreria"},{"parte":"nuove","test":"testLookRaffica testSoggettoInsieme testLunga testStileAlbum"}]') }}
     runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 90
     steps:

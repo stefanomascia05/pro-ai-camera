@@ -190,6 +190,67 @@ final class ProveUI: XCTestCase {
         verifica(bottone("Ambra").waitForExistence(timeout: 30) && bottone("Ambra").isSelected, "lo scatto ha il look del mirino")
     }
 
+    /// Lunga esposizione: parte, mostra l'avanzamento, salva; un secondo tocco la chiude prima.
+    func testLunga() {
+        apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-salvaInFoto", "NO"])
+        verifica(bottone("Scatta").waitForExistence(timeout: 60), "la fotocamera si apre"); pausa(2)
+        tocca(bottone("Le tue foto"), "libreria"); pausa(2)
+        let foto = app.buttons.matching(identifier: "foto"), prima = foto.count
+        tocca(bottone("Torna alla fotocamera"), "torna"); pausa(2)
+        tocca(bottone("Lunga"), "Lunga"); pausa(2); scatto("lunga-pannello")
+        tocca(app.segmentedControls.buttons["4 s"].firstMatch, "4 secondi"); pausa(0.5)
+        tocca(bottone("Scatta"), "scatta"); pausa(1.2); scatto("lunga-in-corso")
+        verifica(bottone("Scatta").waitForExistence(timeout: 60), "la posa finisce da sola"); pausa(4); scatto("lunga-finita")
+        tocca(app.segmentedControls.buttons["Luci"].firstMatch, "luci"); tocca(app.segmentedControls.buttons["8 s"].firstMatch, "8 secondi"); pausa(0.5)
+        tocca(bottone("Scatta"), "scatta"); pausa(2.5)
+        if bottone("Termina la posa").exists { tocca(bottone("Termina la posa"), "termina prima") } else { diario("ERRORE non si può terminare") }
+        pausa(5); scatto("lunga-terminata")
+        tocca(bottone("Foto"), "torna a Foto"); pausa(2); scatto("lunga-foto")
+        tocca(bottone("Le tue foto"), "libreria"); pausa(4); scatto("lunga-libreria")
+        verifica(foto.count == prima + 2, "le due pose sono in libreria: \(prima) → \(foto.count)")
+        tocca(foto.firstMatch, "apri la posa"); pausa(6); scatto("lunga-Editor")
+    }
+
+    /// Stile da una foto, preferite e album.
+    func testStileAlbum() {
+        apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-svuota", "YES", "-importa", ambiente["MISTE"]!, "-salvaInFoto", "NO", "-stile", ambiente["FOTO"]! + "/caffe.jpg"])
+        let celle = app.buttons.matching(identifier: "foto")
+        _ = celle.firstMatch.waitForExistence(timeout: 180)
+        for _ in 0..<40 where celle.count < 4 { pausa(1) }
+        let tutte = celle.count
+        pausa(2); scatto("alb-libreria")
+        tocca(celle.element(boundBy: tutte - 3), "apri il palazzo"); pausa(5)
+        let originale = bottone("Originale")
+        for _ in 0..<4 where !originale.isHittable { app.scrollViews.firstMatch.swipeRight(); pausa(0.7) }
+        tocca(originale, "Originale"); pausa(1)
+        tocca(bottone("Copia lo stile da una foto"), "da una foto"); pausa(6)
+        verifica(bottone("Copiato").waitForExistence(timeout: 40) && bottone("Copiato").isSelected, "lo stile è applicato"); scatto("stile-Editor")
+        tocca(bottone("Altro"), "altro"); pausa(1); tocca(bottone("Aggiungi alle preferite"), "preferita dall'editor"); pausa(1)
+        tocca(bottone("Salva e chiudi"), "salva e chiudi"); pausa(4)
+        tocca(bottone("Preferite"), "scheda Preferite"); pausa(1.5); scatto("alb-preferite")
+        verifica(celle.count == 1, "una preferita: \(celle.count)")
+        tocca(bottone("Album"), "scheda Album"); pausa(1.5); scatto("alb-vuoto")
+        tocca(bottone("Tutte"), "scheda Tutte"); pausa(1)
+        tocca(bottone("Seleziona"), "seleziona"); tocca(celle.element(boundBy: 0), "foto 1"); tocca(celle.element(boundBy: 1), "foto 2"); pausa(1); scatto("alb-scelte")
+        tocca(app.toolbars.buttons["Album"].firstMatch, "menu album"); pausa(1.5); scatto("alb-menu")
+        tocca(bottone("Nuovo album"), "nuovo album"); pausa(1.5)
+        app.textFields.firstMatch.typeText("Barcellona"); pausa(0.5); scatto("alb-nome")
+        tocca(bottone("Crea"), "crea"); pausa(3)
+        tocca(bottone("Album"), "scheda Album"); pausa(2); scatto("alb-raccoglitori")
+        tocca(bottone("Album Barcellona"), "apri l'album"); pausa(2.5); scatto("alb-dentro")
+        verifica(celle.count == 2, "due foto nell'album: \(celle.count)")
+        // Togli una foto dall'album: resta in libreria.
+        tocca(bottone("Seleziona"), "seleziona"); tocca(celle.element(boundBy: 0), "foto 1"); tocca(app.toolbars.buttons["Album"].firstMatch, "menu album"); pausa(1.5)
+        tocca(bottone("Togli da questo album"), "togli"); pausa(2)
+        verifica(celle.count == 1, "ne resta una: \(celle.count)"); scatto("alb-una")
+        tocca(bottone("Altro"), "altro"); pausa(1); tocca(bottone("Elimina album"), "elimina album"); pausa(1.5); scatto("alb-elimina")
+        let e = app.buttons.matching(NSPredicate(format: "label == 'Elimina album'")).allElementsBoundByIndex.first
+        if let e { tocca(e, "conferma") }
+        pausa(3); scatto("alb-fine")
+        tocca(bottone("Tutte"), "scheda Tutte"); pausa(2)
+        verifica(celle.count == tutte, "le foto ci sono ancora tutte: \(celle.count) di \(tutte)")
+    }
+
     /// Soggetto e sfondo, LUT, stesse modifiche su più foto.
     func testSoggettoInsieme() {
         apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-svuota", "YES", "-importa", ambiente["MISTE"]!, "-salvaInFoto", "NO"])
