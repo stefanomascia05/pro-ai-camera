@@ -34,6 +34,60 @@ struct GuidaPosa: Equatable {
     var sposta: CGSize = .zero
 }
 
+/// Un look scelto prima di scattare: di serie oppure salvato dall'utente.
+struct LookVivo: Identifiable, Equatable {
+    var id: String
+    var nome: String
+    var ricetta: Ricetta
+
+    init(_ l: Look) {
+        id = l.id
+        nome = l.nome
+        ricetta = Ricetta()
+        ricetta.look = l.id
+        ricetta.effetti = l.effetti(da: Effetti())
+    }
+    init(_ l: MioLook) {
+        id = l.id.uuidString
+        nome = l.nome
+        ricetta = l.ricetta
+    }
+    @MainActor static func tutti(_ miei: MieiLook) -> [LookVivo] { Look.tutti.map(LookVivo.init) + miei.tutti.map(LookVivo.init) }
+
+    /// Nel mirino si vedono colore e vignettatura; grana, aloni e cornice si aggiungono allo scatto.
+    var perMirino: Ricetta {
+        var r = Ricetta()
+        r.look = ricetta.look
+        r.forzaLook = ricetta.forzaLook
+        r.colore = ricetta.colore
+        r.effetti.vignettatura = ricetta.effetti.vignettatura
+        return r
+    }
+}
+
+struct ScattoRaffica: Identifiable {
+    let id = UUID()
+    var dati: Data
+}
+
+/// Gli scatti di una raffica in attesa che si scelga quali tenere.
+struct Raffica: Identifiable {
+    let id = UUID()
+    var scatti: [ScattoRaffica]
+    var migliore: UUID
+    var motivo: String
+}
+
+/// Acceso finché il dito resta sul pulsante; lo leggono sia l'interfaccia sia la coda della fotocamera.
+final class Interruttore: @unchecked Sendable {
+    private let l = NSLock()
+    private var v = false
+    var acceso: Bool {
+        get { l.withLock { v } }
+        set { l.withLock { v = newValue } }
+    }
+}
+
 @MainActor @Observable
 final class Fotocamera {
     enum Permesso { case daChiedere, negato, dato }
@@ -83,6 +137,23 @@ final class Fotocamera {
         }
     }
     @ObservationIgnored private var fuocoSoggetto: CGPoint?     // posizione del soggetto dentro il riquadro, 0...1
+
+    // Look nel mirino
+    var look: LookVivo? {
+        didSet {
+            guard look != oldValue else { return }
+            UserDefaults.standard.set(look?.id, forKey: "lookVivo")
+            elaboratore.look(look?.perMirino)
+        }
+    }
+
+    // Raffica
+    static let massimoRaffica = 30
+    private(set) var contoRaffica: Int?         // scatti fatti finora, nil se non è in corso
+    private(set) var valutando = false
+    var raffica: Raffica?
+    @ObservationIgnored private let dito = Interruttore()
+    @ObservationIgnored private var attesa: Task<Void, Never>?
 
     // Pose
     var guida: GuidaPosa? { didSet { aggiornaGuida() } }
@@ -437,6 +508,84 @@ final class Fotocamera {
         let nuovo = prima + (v - prima) * 0.5
         if nuovo >= 0.82 && prima < 0.82 { UINotificationFeedbackGenerator().notificationOccurred(.success) }
         somiglianza = nuovo
+    }
+
+    // MARK: Raffica
+
+    /// Il dito scende sul pulsante: se resta giù parte la raffica.
+    func premi() {
+        guard !dito.acceso, permesso == .dato else { return }
+        dito.acceso = true
+        guard autoscatto == 0, conto == nil, !staScattando, !valutando, raffica == nil else { return }
+        attesa = Task {
+            try? await Task.sleep(for: .milliseconds(380))
+            if !Task.isCancelled, dito.acceso { avviaRaffica() }
+        }
+    }
+
+    func rilascia(annulla: Bool = false) {
+        guard dito.acceso else { return }
+        dito.acceso = false
+        attesa?.cancel()
+        if contoRaffica == nil && !annulla { scatta() }
+    }
+
+    private func avviaRaffica() {
+        contoRaffica = 0
+        staScattando = true
+        let dito = self.dito, massimo = Self.massimoRaffica
+        var scatti: [ScattoRaffica] = []
+        let arriva: @MainActor (Data?) -> Void = { d in
+            if let d { scatti.append(ScattoRaffica(dati: d)) } else { self.chiudiRaffica(scatti) }
+        }
+        let fatto: @MainActor () -> Void = {
+            guard let c = self.contoRaffica else { return }
+            self.contoRaffica = c + 1
+            UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.7)
+        }
+        #if targetEnvironment(simulator)
+        Task {
+            for i in 0..<massimo where dito.acceso {
+                finta.sposta(CGVector(dx: i % 2 == 0 ? 0.02 : -0.02, dy: 0))
+                if let d = finta.foto() { fatto(); arriva(d) }
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+            arriva(nil)
+        }
+        #else
+        motore.raffica(specchia: UserDefaults.standard.bool(forKey: "selfieSpecchiato"), massimo: massimo, continua: { dito.acceso },
+                       scattata: { Task { @MainActor in fatto() } }, pronta: { d in Task { @MainActor in arriva(d) } })
+        #endif
+    }
+
+    private func chiudiRaffica(_ scatti: [ScattoRaffica]) {
+        contoRaffica = nil
+        staScattando = false
+        guard let primo = scatti.first else {
+            messaggio = "Raffica non riuscita. Riprova."
+            pulisciMessaggio()
+            return
+        }
+        if scatti.count == 1 {
+            suFoto?(FotoScattata(elaborata: primo.dati, grezza: nil), formato)
+            return
+        }
+        valutando = true
+        Task {
+            let voti = await Task.detached(priority: .userInitiated) {
+                scatti.map { s in autoreleasepool { Anteprime.piccola(s.dati, lato: 1100).map(Giudice.valuta) ?? Giudice.Voto() } }
+            }.value
+            let g = Giudice.scegli(voti)
+            valutando = false
+            raffica = Raffica(scatti: scatti, migliore: scatti[g.indice].id, motivo: g.motivo)
+        }
+    }
+
+    /// Salva gli scatti scelti, dal più vecchio al più nuovo.
+    func tieni(_ ids: Set<UUID>) {
+        guard let r = raffica else { return }
+        raffica = nil
+        for s in r.scatti where ids.contains(s.id) { suFoto?(FotoScattata(elaborata: s.dati, grezza: nil), formato) }
     }
 
     // MARK: Scatto

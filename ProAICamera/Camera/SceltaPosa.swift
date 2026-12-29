@@ -87,6 +87,8 @@ struct Impostazioni: View {
     @AppStorage("esportaJPEG") private var esportaJPEG = false
     @AppStorage("altaRisoluzione") private var altaRisoluzione = false
     @AppStorage("selfieSpecchiato") private var selfieSpecchiato = false
+    @State private var prepara = false
+    @State private var condividi: FileCondiviso?
 
     var body: some View {
         NavigationStack {
@@ -110,13 +112,42 @@ struct Impostazioni: View {
                         Text("JPEG").tag(true)
                     } label: { Voce("Formato dei file", "doc.fill", .brown) }.tint(.secondary)
                 } header: { Text("Salvataggio") } footer: { Text("L'originale completo resta sempre nell'app, anche fuori dal ritaglio.") }
+                Section {
+                    Button { esportaLUT() } label: {
+                        HStack {
+                            Voce("Esporta i look come LUT", "cube.fill", .purple)
+                            Spacer()
+                            if prepara { ProgressView() } else { Image(systemName: "square.and.arrow.up").foregroundStyle(.secondary) }
+                        }
+                    }
+                    .disabled(prepara)
+                } header: { Text("Video") } footer: { Text("Un file .cube per ogni look, da usare in DaVinci Resolve su immagini Rec.709. Se giri in log, metti il look dopo la conversione in Rec.709.") }
             }
             .navigationTitle("Impostazioni")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Chiudi", systemImage: "xmark") { chiudi() } } }
             .onChange(of: altaRisoluzione) { cam.configura() }
         }
+        .sheet(item: $condividi) { FoglioCondivisione(file: $0.urls).presentationDetents([.medium, .large]) }
         .preferredColorScheme(.dark)
+    }
+
+    private func esportaLUT() {
+        prepara = true
+        Task {
+            let u = await Task.detached(priority: .userInitiated) { () -> [URL] in
+                let c = FileManager.default.temporaryDirectory.appendingPathComponent("Look Pro AI Camera", isDirectory: true)
+                try? FileManager.default.createDirectory(at: c, withIntermediateDirectories: true)
+                return Look.tutti.filter { $0.film != nil }.compactMap { l in
+                    var r = Ricetta()
+                    r.look = l.id
+                    let f = c.appendingPathComponent("\(l.nome).cube")
+                    return (try? EsportaLUT.cubo(r, nome: l.nome).write(to: f)) == nil ? nil : f
+                }
+            }.value
+            prepara = false
+            if !u.isEmpty { condividi = FileCondiviso(urls: u) }
+        }
     }
 }
 

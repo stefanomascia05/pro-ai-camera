@@ -89,6 +89,23 @@ final class Archivio {
         if let i = foto.firstIndex(where: { $0.id == f.id }) { foto[i].versione += 1 }
     }
 
+    /// Quante foto mancano mentre si applicano le stesse modifiche a tutte.
+    private(set) var inLavoro: (fatte: Int, totali: Int)?
+
+    /// Stesse modifiche su più foto: ognuna tiene il suo ritaglio.
+    func applica(_ r: Ricetta, a ids: [UUID]) async {
+        guard inLavoro == nil, !ids.isEmpty else { return }
+        inLavoro = (0, ids.count)
+        for (i, id) in ids.enumerated() {
+            if var f = foto.first(where: { $0.id == id }) {
+                f.ricetta = r.applicata(a: f.ricetta)
+                await aggiorna(f)
+            }
+            inLavoro = (i + 1, ids.count)
+        }
+        inLavoro = nil
+    }
+
     func elimina(_ ids: Set<UUID>) {
         for i in ids {
             try? FileManager.default.removeItem(at: Self.cartella(i))
@@ -114,12 +131,32 @@ final class Archivio {
         guard let s = Sorgente.apri(f, latoMax: 900) else { return }
         var o = Pellicola.Opzioni()
         o.tetto = s.tetto
+        if f.ricetta.zone.attive { o.maschera = Soggetto.maschera(f, s) }
         let img = Pellicola.condivisa.rendi(s.immagine, f.ricetta, dati: f.dati, o)
         let k = min(1, 640 / max(img.extent.width, img.extent.height))
         let p = img.transformed(by: CGAffineTransform(scaleX: k, y: k))
         if let d = Pellicola.condivisa.contesto.jpegRepresentation(of: p, colorSpace: Pellicola.p3, options: [CIImageRepresentationOption(rawValue: kCGImageDestinationLossyCompressionQuality as String): 0.85]) {
             try? d.write(to: miniatura(f.id), options: .atomic)
         }
+    }
+}
+
+extension Soggetto {
+    /// La maschera della foto: letta se c'è già, altrimenti calcolata e salvata. RAW e versione dell'iPhone hanno
+    /// geometrie leggermente diverse, quindi ognuno ha la sua.
+    static func maschera(_ f: Foto, _ s: SorgenteAperta) -> CIImage? {
+        let u = Archivio.cartella(f.id).appendingPathComponent(s.daRaw ? "soggetto-raw.png" : "soggetto.png")
+        if let m = leggi(u) { return m }
+        var img = s.immagine.transformed(by: CGAffineTransform(translationX: -s.immagine.extent.minX, y: -s.immagine.extent.minY))
+        let k = min(1, 2048 / max(img.extent.width, img.extent.height))
+        if k < 1 { img = img.transformed(by: CGAffineTransform(scaleX: k, y: k), highQualityDownsample: true) }
+        var o = Pellicola.Opzioni()
+        o.tetto = s.tetto
+        let vista = Pellicola.condivisa.rendi(img, Ricetta(), dati: f.dati, o)
+        guard let cg = Pellicola.condivisa.contesto.createCGImage(vista, from: vista.extent.integral, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!),
+              let m = calcola(cg) else { return nil }
+        scrivi(m, u)
+        return valori(m)
     }
 }
 
@@ -150,6 +187,19 @@ enum Sorgente {
             return Aperta(immagine: CIImage(cgImage: cg))
         }
         return CIImage(contentsOf: u, options: [.applyOrientationProperty: true]).map { Aperta(immagine: $0) }
+    }
+}
+
+enum Anteprime {
+    /// Copia ridotta e già dritta di una foto che sta ancora in memoria.
+    static func piccola(_ d: Data, lato: CGFloat) -> CGImage? {
+        guard let s = CGImageSourceCreateWithData(d as CFData, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(s, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: lato,
+            kCGImageSourceShouldCacheImmediately: true,
+        ] as CFDictionary)
     }
 }
 
@@ -220,6 +270,7 @@ enum Esportazione {
             var o = Pellicola.Opzioni()
             o.tetto = s.tetto
             o.lato = 64
+            if f.ricetta.zone.attive { o.maschera = Soggetto.maschera(f, s) }
             let img = Pellicola.condivisa.rendi(s.immagine, f.ricetta, dati: f.dati, o)
             let jpeg = UserDefaults.standard.bool(forKey: "esportaJPEG")
             let formato = DateFormatter()
@@ -271,6 +322,8 @@ final class MieiLook {
     func aggiungi(_ nome: String, _ r: Ricetta) {
         var pulita = r
         pulita.geometria = Geometria()
+        pulita.zone = Zone()
+        pulita.usaElaborata = false
         tutti.append(MioLook(nome: nome, ricetta: pulita))
         salva()
     }

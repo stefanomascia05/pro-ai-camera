@@ -10,6 +10,8 @@ struct VistaFotocamera: View {
 
     @State private var mostraPose = false
     @State private var mostraImpostazioni = false
+    @State private var mostraLook = false
+    @GestureState private var pressione: Pressione?
     @State private var fuoco: CGPoint?
     @State private var evTocco: Float = 0
     @State private var evPartenza: Float?
@@ -37,10 +39,21 @@ struct VistaFotocamera: View {
         .animation(.easeInOut(duration: 0.25), value: cam.livella.giro)
         .task { await cam.accendi() }
         .onChange(of: fase) { _, f in
-            if f == .active { Task { await cam.accendi() } } else if f == .background { cam.spegni() }
+            if f == .active { Task { await cam.accendi() } } else if f == .background {
+                if let r = cam.raffica { cam.tieni([r.migliore]) }      // non si perde niente se chiudi senza scegliere
+                cam.spegni()
+            }
         }
         .onChange(of: cam.livella.giro) { cam.guida = cam.guida }
-        .onCameraCaptureEvent { e in if e.phase == .ended { cam.scatta() } }
+        .onCameraCaptureEvent { e in
+            switch e.phase {
+            case .began: cam.premi()
+            case .ended: cam.rilascia()
+            case .cancelled: cam.rilascia(annulla: true)
+            @unknown default: break
+            }
+        }
+        .fullScreenCover(item: Binding(get: { cam.raffica }, set: { if $0 == nil { cam.raffica = nil } })) { SceltaRaffica(raffica: $0) }
         .sheet(isPresented: $mostraPose) { SceltaPosa().presentationDetents([.medium, .large]) }
         .sheet(isPresented: $mostraImpostazioni) { Impostazioni().presentationDetents([.medium, .large]) }
         .onAppear { applicaProva() }
@@ -126,6 +139,7 @@ struct VistaFotocamera: View {
                 #else
                 Anteprima(sessione: cam.motore.sessione)
                 #endif
+                if cam.look != nil { MirinoLook(elaboratore: cam.elaboratore).id(cam.frontale) }
                 Mirino(area: area, tratto: $tratto)
                 if let f = fuoco { segnoFuoco.position(f) }
                 if cam.fuocoBloccato && fuoco == nil { bloccato }
@@ -133,6 +147,10 @@ struct VistaFotocamera: View {
                 if let c = cam.conto {
                     Text("\(c)").font(.system(size: 130, weight: .thin)).monospacedDigit().foregroundStyle(.white).shadow(color: .black.opacity(0.4), radius: 8).rotationEffect(giro)
                         .contentTransition(.numericText()).animation(.snappy, value: c)
+                }
+                if let c = cam.contoRaffica {
+                    Text("\(c)").font(.system(size: 96, weight: .light)).monospacedDigit().foregroundStyle(.white).shadow(color: .black.opacity(0.5), radius: 8).rotationEffect(giro)
+                        .accessibilityLabel("\(c) scatti")
                 }
                 if cam.staGuardando { Scansione() }
                 sovrapposti(area)
@@ -159,8 +177,8 @@ struct VistaFotocamera: View {
             Spacer()
             GruppoVetro(spazio: 8) {
                 VStack(spacing: 10) {
-                    if cam.scelta == nil && cam.stato.obiettivi.count > 1 && !cam.frontale { rigaZoom }
-                    if cam.scelta != nil { pannelloProposte } else if cam.guida != nil { pannelloPosa } else if cam.pro && !cam.frontale { PannelloPro() }
+                    if cam.scelta == nil { rigaZoom }
+                    if cam.scelta != nil { pannelloProposte } else if mostraLook { StrisciaLook() } else if cam.guida != nil { pannelloPosa } else if cam.pro && !cam.frontale { PannelloPro() }
                 }
             }
         }
@@ -168,12 +186,15 @@ struct VistaFotocamera: View {
         .animation(.snappy(duration: 0.3), value: cam.scelta?.id)
         .animation(.snappy(duration: 0.3), value: cam.guida?.posa.id)
         .animation(.snappy(duration: 0.3), value: cam.pro)
+        .animation(.snappy(duration: 0.3), value: mostraLook)
         .animation(.snappy(duration: 0.25), value: cam.messaggio)
     }
 
     @ViewBuilder private var indicazione: some View {
         if let m = cam.messaggio {
             Avviso(testo: m)
+        } else if cam.valutando {
+            Avviso(testo: "Scelgo la migliore…")
         } else if cam.disegna {
             Avviso(testo: "Trascina un dito per disegnare il riquadro")
         } else if cam.bersaglio != nil && !cam.suggerimento.isEmpty {
@@ -201,9 +222,26 @@ struct VistaFotocamera: View {
 
     private var rigaZoom: some View {
         ZStack {
-            selettoreZoom
-            if cam.stato.haMacro && !cam.pro { tastoMacro.frame(maxWidth: .infinity, alignment: .leading) }
+            if cam.stato.obiettivi.count > 1 && !cam.frontale { selettoreZoom }
+            if cam.stato.haMacro && !cam.pro && !cam.frontale { tastoMacro.frame(maxWidth: .infinity, alignment: .leading) }
+            tastoLook.frame(maxWidth: .infinity, alignment: .trailing)
         }
+    }
+
+    /// Giallo quando nel mirino c'è un look.
+    private var tastoLook: some View {
+        Button { mostraLook.toggle() } label: {
+            Image(systemName: "camera.filters")
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(mostraLook ? .black : (cam.look != nil ? Tema.accento : .white))
+                .rotationEffect(giro)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+                .vetro(in: Circle(), attivo: mostraLook)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Look dal vivo")
+        .accessibilityValue(cam.look?.nome ?? "Nessuno")
     }
 
     private var selettoreZoom: some View {
@@ -452,9 +490,18 @@ struct VistaFotocamera: View {
             capsula(cam.staGuardando ? nil : "viewfinder", "Trova", "Trova lo scatto") { cam.guarda() }
                 .disabled(cam.staGuardando)
                 .frame(maxWidth: .infinity)
-            Button { cam.scatta() } label: { Otturatore(allineato: cam.allineato, conto: cam.conto != nil) }
-                .buttonStyle(StileOtturatore(occupato: cam.staScattando))
+            Otturatore(allineato: cam.allineato, conto: cam.conto != nil)
+                .environment(\.premuto, pressione != nil || cam.staScattando)
+                .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                    .updating($pressione) { v, p, _ in p = Pressione(fuori: hypot(v.translation.width, v.translation.height) > 90) })
+                .onChange(of: pressione) { prima, ora in
+                    if prima == nil, ora != nil { cam.premi() } else if ora == nil, let prima { cam.rilascia(annulla: prima.fuori) }
+                }
+                .accessibilityElement()
+                .accessibilityAddTraits(.isButton)
                 .accessibilityLabel(cam.conto != nil ? "Annulla autoscatto" : "Scatta")
+                .accessibilityHint("Tieni premuto per la raffica")
+                .accessibilityAction { cam.scatta() }
             capsula("rectangle.dashed", "Riquadro", "Disegna il riquadro", attiva: cam.disegna) { cam.disegna.toggle() }
                 .frame(maxWidth: .infinity)
         }
@@ -478,6 +525,8 @@ struct VistaFotocamera: View {
     }
 
     // MARK: Barra in basso
+
+    private struct Pressione: Equatable { var fuori = false }
 
     private enum Modo: Hashable { case pose, foto, pro }
 
@@ -599,16 +648,11 @@ struct Otturatore: View {
 
 private struct ChiavePremuto: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
+    /// Come sull'iPhone: il cerchio interno si stringe, l'anello resta fermo.
     var premuto: Bool {
         get { self[ChiavePremuto.self] }
         set { self[ChiavePremuto.self] = newValue }
     }
-}
-
-/// Come sull'iPhone: il cerchio interno si stringe, l'anello resta fermo.
-struct StileOtturatore: ButtonStyle {
-    var occupato: Bool
-    func makeBody(configuration c: Configuration) -> some View { c.label.environment(\.premuto, c.isPressed || occupato) }
 }
 
 struct MiniaturaUltima: View {

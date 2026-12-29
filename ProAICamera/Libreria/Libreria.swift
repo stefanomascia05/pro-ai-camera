@@ -8,6 +8,7 @@ struct Libreria: View {
     @State private var scegliendo = false
     @State private var scelte: Set<UUID> = []
     @State private var aperta: Foto?
+    @State private var insieme: [UUID] = []         // le altre foto che ricevono le stesse modifiche
     @State private var daImportare: [PhotosPickerItem] = []
     @State private var chiedeElimina = false
     @State private var occupato = false
@@ -21,10 +22,15 @@ struct Libreria: View {
             .navigationTitle(scegliendo ? (scelte.isEmpty ? "Seleziona" : (scelte.count == 1 ? "1 selezionata" : "\(scelte.count) selezionate")) : "Le tue foto")
             .toolbarTitleDisplayMode(.inline)
             .toolbar { barra }
+            .overlay(alignment: .top) {
+                if let l = archivio.inLavoro { Avviso(testo: "Applico le modifiche: \(l.fatte) di \(l.totali)").padding(.top, 8) }
+            }
+            .animation(.snappy, value: archivio.inLavoro == nil)
             .overlay(alignment: .top) { if let messaggio { Avviso(testo: messaggio).padding(.top, 8) } }
         }
         .onChange(of: daImportare) { _, v in if !v.isEmpty { importa(v) } }
-        .fullScreenCover(item: $aperta) { VistaEditor(foto: $0) }
+        .fullScreenCover(item: $aperta) { f in VistaEditor(foto: f, insieme: insieme) }
+        .onChange(of: aperta) { _, a in if a == nil { insieme = [] } }
         .confirmationDialog(scelte.count == 1 ? "Eliminare questa foto dall'app?" : "Eliminare \(scelte.count) foto dall'app?", isPresented: $chiedeElimina, titleVisibility: .visible) {
             Button("Elimina", role: .destructive) {
                 archivio.elimina(scelte)
@@ -45,7 +51,9 @@ struct Libreria: View {
             ToolbarItemGroup(placement: .bottomBar) {
                 Button("Salva in Foto", systemImage: "square.and.arrow.down") { salva() }.disabled(scelte.isEmpty || occupato)
                 Spacer()
-                if occupato { ProgressView() }
+                if occupato { ProgressView() } else {
+                    Button("Modifica insieme", systemImage: "slider.horizontal.3") { modificaInsieme() }.disabled(scelte.isEmpty || archivio.inLavoro != nil)
+                }
                 Spacer()
                 Button("Elimina", systemImage: "trash", role: .destructive) { chiedeElimina = true }.disabled(scelte.isEmpty || occupato)
             }
@@ -110,6 +118,16 @@ struct Libreria: View {
         if scegliendo {
             if scelte.contains(f.id) { scelte.remove(f.id) } else { scelte.insert(f.id) }
         } else { aperta = f }
+    }
+
+    /// Apre la prima foto scelta: quello che ci fai vale per tutte.
+    private func modificaInsieme() {
+        let f = archivio.foto.filter { scelte.contains($0.id) }
+        guard let prima = f.first else { return }
+        insieme = f.dropFirst().map(\.id)
+        scegliendo = false
+        scelte = []
+        aperta = prima
     }
 
     private func importa(_ v: [PhotosPickerItem]) {

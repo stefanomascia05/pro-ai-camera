@@ -24,6 +24,12 @@ final class ModelloEditor {
     enum StatoRAW { case assente, sviluppo, pronto, fallito }
     private(set) var statoRAW = StatoRAW.assente
 
+    enum StatoSoggetto { case daCercare, cerco, trovato, assente }
+    private(set) var statoSoggetto = StatoSoggetto.daCercare
+    @ObservationIgnored private var maschera: CIImage?
+    /// Mostra per un attimo che cosa è stato riconosciuto come soggetto.
+    var evidenzia = false { didSet { if evidenzia != oldValue { programma() } } }
+
     private var sorgente: SorgenteAperta? { ricetta.usaElaborata ? (elaborata ?? raw) : (raw ?? elaborata) }
 
     var puoAnnullare: Bool { !passato.isEmpty }
@@ -53,6 +59,7 @@ final class ModelloEditor {
             await rimpicciolisci()
         }
         if elaborata == nil && raw == nil { errore = "Non riesco ad aprire questa foto." }
+        if ricetta.zone.attive { await cercaSoggetto() }
     }
 
     private func rimpicciolisci() async {
@@ -66,7 +73,30 @@ final class ModelloEditor {
 
     func cambiaSorgente() {
         cambia { $0.usaElaborata.toggle() }
-        Task { await rimpicciolisci() }
+        let serve = statoSoggetto != .daCercare
+        statoSoggetto = .daCercare
+        maschera = nil
+        Task {
+            await rimpicciolisci()
+            if serve || ricetta.zone.attive { await cercaSoggetto() }
+        }
+    }
+
+    func cercaSoggetto(mostra: Bool = false) async {
+        // Mentre il RAW si sviluppa la sorgente sta per cambiare: si aspetta quella definitiva.
+        while statoRAW == .sviluppo && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(150)) }
+        guard statoSoggetto == .daCercare, let s = sorgente else { return }
+        statoSoggetto = .cerco
+        let f = foto
+        let m = await Task.detached(priority: .userInitiated) { Soggetto.maschera(f, s) }.value
+        guard sorgente?.daRaw == s.daRaw else { statoSoggetto = .daCercare; return await cercaSoggetto(mostra: mostra) }
+        maschera = m
+        statoSoggetto = m == nil ? .assente : .trovato
+        programma()
+        guard mostra, m != nil else { return }
+        evidenzia = true
+        try? await Task.sleep(for: .seconds(1.1))
+        evidenzia = false
     }
 
     // MARK: Cronologia
@@ -112,7 +142,7 @@ final class ModelloEditor {
         guard let s = sorgente else { return }
         if lavoro { ancora = true; return }
         lavoro = true
-        let d = foto.dati, taglia = ritagliando
+        let d = foto.dati, taglia = ritagliando, m = maschera, luce = evidenzia
         var r = ricetta
         if confronto {
             r = Ricetta()
@@ -124,6 +154,8 @@ final class ModelloEditor {
             o.tetto = s.tetto
             o.ignoraRitaglio = taglia
             o.conCornice = !taglia
+            o.maschera = m
+            o.evidenzia = luce
             let img = Pellicola.condivisa.fissa(Pellicola.condivisa.rendi(s.immagine, finale, dati: d, o))
             await MainActor.run {
                 if let img {

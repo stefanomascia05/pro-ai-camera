@@ -65,6 +65,7 @@ final class MotoreFotocamera: NSObject, @unchecked Sendable, AVCaptureVideoDataO
     var zoomAttuale: CGFloat { bloccoZoom.withLock { perZoom.map { $0.0.videoZoomFactor * $0.1 } ?? 1 } }
     private var rotazione: AVCaptureDevice.RotationCoordinator?
     private var scatti: [Int64: DelegatoScatto] = [:]
+    private var serie: Serie?
     private var manuali = ImpostazioniManuali()
     private var orologio: DispatchSourceTimer?
     private var moltiplicatore: CGFloat = 1
@@ -167,6 +168,8 @@ final class MotoreFotocamera: NSObject, @unchecked Sendable, AVCaptureVideoDataO
                let min = d.activeFormat.supportedMaxPhotoDimensions.min(by: { $0.width < $1.width }) {
                 self.foto.maxPhotoDimensions = alta ? max : min
             }
+            // Scatti ravvicinati senza aspettare che il precedente sia pronto (dove il telefono lo permette).
+            if self.foto.isResponsiveCaptureSupported { self.foto.isResponsiveCaptureEnabled = !self.foto.isAppleProRAWEnabled }
             s.commitConfiguration()
 
             self.moltiplicatore = d.displayVideoZoomFactorMultiplier
@@ -415,20 +418,83 @@ final class MotoreFotocamera: NSObject, @unchecked Sendable, AVCaptureVideoDataO
         return (.nessuno, nil)
     }
 
+    private func orienta(_ c: AVCaptureConnection, _ d: AVCaptureDevice, _ specchia: Bool) {
+        if let r = rotazione {
+            let a = r.videoRotationAngleForHorizonLevelCapture
+            if c.isVideoRotationAngleSupported(a) { c.videoRotationAngle = a }
+        }
+        if c.isVideoMirroringSupported {
+            c.automaticallyAdjustsVideoMirroring = false
+            c.isVideoMirrored = specchia && d.position == .front
+        }
+    }
+
+    /// Una raffica in corso: quanti scatti sono partiti, quanti devono ancora arrivare.
+    private struct Serie {
+        var partiti = 0, attesi = 0
+        var occupata = false            // la fotocamera sta esponendo
+        let massimo: Int
+        let continua: @Sendable () -> Bool
+        let scattata: @Sendable () -> Void
+        let pronta: @Sendable (Data?) -> Void
+    }
+
+    /// Scatta di seguito finché `continua` è vero. `pronta(nil)` arriva una volta sola, quando non c'è più niente da aspettare.
+    func raffica(specchia: Bool, massimo: Int, continua: @escaping @Sendable () -> Bool,
+                 scattata: @escaping @Sendable () -> Void, pronta: @escaping @Sendable (Data?) -> Void) {
+        coda.async {
+            guard self.serie == nil, self.sessione.isRunning, let d = self.dispositivo, let c = self.foto.connection(with: .video), c.isEnabled, c.isActive else {
+                pronta(nil)
+                return
+            }
+            self.orienta(c, d, specchia)
+            self.serie = Serie(massimo: massimo, continua: continua, scattata: scattata, pronta: pronta)
+            self.prossimo()
+        }
+    }
+
+    private func prossimo() {
+        guard let s = serie else { return }
+        guard s.partiti < s.massimo, s.partiti == 0 || s.continua(), sessione.isRunning, attiva else {
+            if s.attesi == 0 {
+                serie = nil
+                s.pronta(nil)
+            }
+            return
+        }
+        // Mai più di tre foto in lavorazione: di più riempirebbe la memoria.
+        guard !s.occupata, s.attesi < 3 else { return }
+        serie?.occupata = true
+        serie?.partiti += 1
+        serie?.attesi += 1
+        let p = AVCapturePhotoSettings(format: [AVVideoCodecKey: foto.availablePhotoCodecTypes.contains(.hevc) ? AVVideoCodecType.hevc : AVVideoCodecType.jpeg])
+        p.photoQualityPrioritization = .speed
+        if let m = dispositivo?.activeFormat.supportedMaxPhotoDimensions.min(by: { $0.width < $1.width }) { p.maxPhotoDimensions = m }
+        if foto.isShutterSoundSuppressionSupported { p.isShutterSoundSuppressionEnabled = true }
+        let id = p.uniqueID
+        let del = DelegatoScatto(inizio: {}, catturata: { [weak self] in
+            s.scattata()
+            self?.coda.async { self?.serie?.occupata = false; self?.prossimo() }
+        }) { [weak self] f in
+            if let e = f.elaborata { s.pronta(e) }
+            self?.coda.async {
+                self?.scatti[id] = nil
+                self?.serie?.occupata = false
+                self?.serie?.attesi -= 1
+                self?.prossimo()
+            }
+        }
+        scatti[id] = del
+        foto.capturePhoto(with: p, delegate: del)
+    }
+
     func scatta(flash: AVCaptureDevice.FlashMode, specchia: Bool, inizio: @escaping @Sendable () -> Void, fine: @escaping @Sendable (FotoScattata) -> Void) {
         coda.async {
             guard self.sessione.isRunning, let d = self.dispositivo, let c = self.foto.connection(with: .video), c.isEnabled, c.isActive else {
                 fine(FotoScattata())
                 return
             }
-            if let r = self.rotazione {
-                let a = r.videoRotationAngleForHorizonLevelCapture
-                if c.isVideoRotationAngleSupported(a) { c.videoRotationAngle = a }
-            }
-            if c.isVideoMirroringSupported {
-                c.automaticallyAdjustsVideoMirroring = false
-                c.isVideoMirrored = specchia && d.position == .front
-            }
+            self.orienta(c, d, specchia)
             let hevc = self.foto.availablePhotoCodecTypes.contains(.hevc)
             let formato = [AVVideoCodecKey: hevc ? AVVideoCodecType.hevc : AVVideoCodecType.jpeg]
             var s = AVCapturePhotoSettings(format: formato)
@@ -468,14 +534,17 @@ final class MotoreFotocamera: NSObject, @unchecked Sendable, AVCaptureVideoDataO
 
 private final class DelegatoScatto: NSObject, AVCapturePhotoCaptureDelegate {
     private let inizio: @Sendable () -> Void
+    private let catturata: @Sendable () -> Void
     private let fine: @Sendable (FotoScattata) -> Void
     private var f = FotoScattata()
 
-    init(inizio: @escaping @Sendable () -> Void, fine: @escaping @Sendable (FotoScattata) -> Void) {
+    init(inizio: @escaping @Sendable () -> Void, catturata: @escaping @Sendable () -> Void = {}, fine: @escaping @Sendable (FotoScattata) -> Void) {
         self.inizio = inizio
+        self.catturata = catturata
         self.fine = fine
     }
     func photoOutput(_ o: AVCapturePhotoOutput, willCapturePhotoFor r: AVCaptureResolvedPhotoSettings) { inizio() }
+    func photoOutput(_ o: AVCapturePhotoOutput, didCapturePhotoFor r: AVCaptureResolvedPhotoSettings) { catturata() }
     func photoOutput(_ o: AVCapturePhotoOutput, didFinishProcessingPhoto p: AVCapturePhoto, error: Error?) {
         guard error == nil else { return }
         if p.isRawPhoto { f.grezza = p.fileDataRepresentation() } else { f.elaborata = p.fileDataRepresentation() }

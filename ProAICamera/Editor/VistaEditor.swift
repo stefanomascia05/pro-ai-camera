@@ -2,11 +2,11 @@ import SwiftUI
 import CoreImage
 
 enum Scheda: String, CaseIterable, Identifiable {
-    case look, luce, colore, effetti, ritaglio, cornice
+    case look, luce, colore, soggetto, effetti, ritaglio, cornice
     var id: String { rawValue }
-    var nome: String { ["look": "Look", "luce": "Luce", "colore": "Colore", "effetti": "Effetti", "ritaglio": "Ritaglio", "cornice": "Cornice"][rawValue]! }
+    var nome: String { ["look": "Look", "luce": "Luce", "colore": "Colore", "soggetto": "Soggetto", "effetti": "Effetti", "ritaglio": "Ritaglio", "cornice": "Cornice"][rawValue]! }
     var simbolo: String {
-        ["look": "camera.filters", "luce": "sun.max", "colore": "paintpalette", "effetti": "sparkles", "ritaglio": "crop.rotate", "cornice": "photo.artframe"][rawValue]!
+        ["look": "camera.filters", "luce": "sun.max", "colore": "paintpalette", "soggetto": "person.and.background.dotted", "effetti": "sparkles", "ritaglio": "crop.rotate", "cornice": "photo.artframe"][rawValue]!
     }
 }
 
@@ -30,7 +30,15 @@ struct VistaEditor: View {
 
     static var appunti: Ricetta?
 
-    init(foto: Foto) { _m = State(initialValue: ModelloEditor(foto)) }
+    /// Altre foto selezionate che riceveranno le stesse modifiche.
+    private let altre: [UUID]
+    @State private var chiedeTutte = false
+    @State private var preparaLUT = false
+
+    init(foto: Foto, insieme altre: [UUID] = []) {
+        _m = State(initialValue: ModelloEditor(foto))
+        self.altre = altre
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -49,7 +57,13 @@ struct VistaEditor: View {
             m.ritagliando = s == .ritaglio
             withAnimation(.snappy) { zoom = 1; sposta = .zero }
         }
-        .sheet(item: $condividi) { f in FoglioCondivisione(file: f.url).presentationDetents([.medium, .large]) }
+        .sheet(item: $condividi) { f in FoglioCondivisione(file: f.urls).presentationDetents([.medium, .large]) }
+        .confirmationDialog("Applicare a tutte?", isPresented: $chiedeTutte, titleVisibility: .visible) {
+            Button("Applica a \(altre.count + 1) foto") { esci(confermato: true) }
+        } message: {
+            let n = giaModificate
+            Text(n == 1 ? "Una delle altre foto ha già delle modifiche: verranno sostituite. Il ritaglio resta il suo." : "\(n) delle altre foto hanno già delle modifiche: verranno sostituite. Ritagli esclusi.")
+        }
         .confirmationDialog("Eliminare questa foto dall'app?", isPresented: $chiedeElimina, titleVisibility: .visible) {
             Button("Elimina", role: .destructive) {
                 archivio.elimina([m.foto.id])
@@ -97,6 +111,7 @@ struct VistaEditor: View {
                     Menu {
                         Button("Copia modifiche", systemImage: "doc.on.doc") { Self.appunti = m.ricetta; avvisa("Modifiche copiate") }
                         Button("Incolla modifiche", systemImage: "doc.on.clipboard") { incolla() }.disabled(Self.appunti == nil)
+                        Button("Esporta look come LUT", systemImage: "cube") { condividiLUT() }.disabled(preparaLUT)
                         Button("Torna all'originale", systemImage: "arrow.counterclockwise") { m.cambia { $0 = Ricetta() } }
                         Divider()
                         Button("Elimina foto", systemImage: "trash", role: .destructive) { chiedeElimina = true }
@@ -107,7 +122,7 @@ struct VistaEditor: View {
                 }
                 .padding(.horizontal, 3)
                 .vetro(in: Capsule())
-                PulsanteTondo(simbolo: "checkmark", nome: "Salva e chiudi", attivo: true) { esci() }
+                PulsanteTondo(simbolo: "checkmark", nome: altre.isEmpty ? "Salva e chiudi" : "Applica a tutte", attivo: true) { esci() }
             }
         }
         .buttonStyle(.plain)
@@ -156,6 +171,11 @@ struct VistaEditor: View {
                     RiquadroRitaglio(ritaglio: Binding(get: { m.ricetta.geometria.ritaglio }, set: { m.ricetta.geometria.ritaglio = $0 }),
                                      immagine: m.dimensione, area: g.size, margine: 26, rapporto: rapporto.valore(m.dimensione)) { m.registra() }
                 }
+                if !altre.isEmpty && messaggio == nil {
+                    Text("Vale per \(altre.count + 1) foto").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 14).frame(height: 32).vetro(in: Capsule(), tocco: false)
+                        .frame(maxHeight: .infinity, alignment: .top).padding(.top, 6)
+                }
                 if m.statoRAW != .assente && !m.ritagliando { sorgenteRAW.padding(.leading, 14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
                 if let messaggio { VStack { Avviso(testo: messaggio); Spacer() }.padding(.top, 10) }
             }
@@ -189,6 +209,7 @@ struct VistaEditor: View {
         case .look: PannelloLook(m: m)
         case .luce: PannelloLuce(m: m)
         case .colore: PannelloColore(m: m)
+        case .soggetto: PannelloSoggetto(m: m)
         case .effetti: PannelloEffetti(m: m)
         case .ritaglio: PannelloRitaglio(m: m, rapporto: $rapporto) { avvisa($0) }
         case .cornice: PannelloCornice(m: m)
@@ -202,7 +223,7 @@ struct VistaEditor: View {
                 Button { withAnimation(.snappy(duration: 0.28)) { scheda = s } } label: {
                     VStack(spacing: 2) {
                         Image(systemName: s.simbolo).font(.system(size: 18, weight: .medium)).symbolVariant(accesa ? .fill : .none).frame(height: 23)
-                        Text(s.nome).font(.system(size: 10, weight: .semibold))
+                        Text(s.nome).font(.system(size: 10, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                     }
                     .foregroundStyle(accesa ? Tema.accento : .white)
                     .frame(maxWidth: .infinity, minHeight: 52)
@@ -222,10 +243,28 @@ struct VistaEditor: View {
 
     // MARK: Azioni
 
-    private func esci() {
+    private var giaModificate: Int {
+        archivio.foto.filter { f in
+            var r = f.ricetta, vuota = Ricetta()
+            r.geometria = Geometria()
+            r.usaElaborata = false
+            vuota.effetti.seme = r.effetti.seme
+            return altre.contains(f.id) && r != vuota
+        }.count
+    }
+
+    private func esci(confermato: Bool = false) {
         guard !chiusura else { return }
-        chiusura = true
         m.registra()
+        if !altre.isEmpty && !confermato && giaModificate > 0 {
+            chiedeTutte = true
+            return
+        }
+        chiusura = true
+        if !altre.isEmpty {
+            let r = m.ricetta, a = altre
+            Task { await archivio.applica(r, a: a) }
+        }
         if m.modificata {
             let f = m.daSalvare()
             Task { await archivio.aggiorna(f) }
@@ -236,10 +275,23 @@ struct VistaEditor: View {
     private func incolla() {
         guard let a = Self.appunti else { return }
         m.cambia { r in
-            let g = r.geometria, u = r.usaElaborata
-            r = a
-            r.geometria = g
-            r.usaElaborata = u
+            r = a.applicata(a: r)
+        }
+        if m.ricetta.zone.attive { Task { await m.cercaSoggetto() } }
+    }
+
+    /// Look, intensità, luce e colore in un file per i programmi video. Grana, aloni e zone non possono starci.
+    private func condividiLUT() {
+        m.registra()
+        preparaLUT = true
+        let r = m.ricetta, nome = r.look == "originale" ? "Pro AI Camera" : Look.trova(r.look).nome
+        Task {
+            let u = await Task.detached(priority: .userInitiated) { () -> URL? in
+                let u = FileManager.default.temporaryDirectory.appendingPathComponent("\(nome).cube")
+                return (try? EsportaLUT.cubo(r, nome: nome).write(to: u)) == nil ? nil : u
+            }.value
+            preparaLUT = false
+            if let u { condividi = FileCondiviso(url: u) } else { avvisa("Non riesco a creare il file.") }
         }
     }
 
@@ -267,11 +319,16 @@ struct VistaEditor: View {
     private func condividiFile() { esporta { f in condividi = FileCondiviso(url: try await Esportazione.file(f)) } }
 }
 
-struct FileCondiviso: Identifiable { let id = UUID(); let url: URL }
+struct FileCondiviso: Identifiable {
+    let id = UUID()
+    var urls: [URL]
+    init(url: URL) { urls = [url] }
+    init(urls: [URL]) { self.urls = urls }
+}
 
 struct FoglioCondivisione: UIViewControllerRepresentable {
-    var file: URL
-    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [file], applicationActivities: nil) }
+    var file: [URL]
+    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: file, applicationActivities: nil) }
     func updateUIViewController(_ c: UIActivityViewController, context: Context) {}
 }
 

@@ -81,6 +81,8 @@ final class Elaboratore: @unchecked Sendable {
     private var posa: (posa: Posa, specchio: Bool, exif: CGImagePropertyOrientation)?
     private var istogrammaAttivo = false
     private var n = 0
+    private var look: Ricetta?
+    private var tela: Disegnatore?
 
     var suRiquadro: (@Sendable (CGRect, Int) -> Void)?
     var suPosa: (@Sendable (Double?) -> Void)?
@@ -98,6 +100,11 @@ final class Elaboratore: @unchecked Sendable {
     func guida(_ p: Posa?, specchio: Bool, exif: CGImagePropertyOrientation) {
         blocco.withLock { posa = p.map { ($0, specchio, exif) } }
     }
+    /// Look da mostrare nel mirino e tela su cui disegnarlo.
+    func look(_ r: Ricetta?) { blocco.withLock { look = r } }
+    func disegna(su t: Disegnatore) { blocco.withLock { tela = t } }
+    /// Cambiando fotocamera la tela nuova nasce prima che la vecchia sparisca: si stacca solo la propria.
+    func smetti(_ t: Disegnatore) { blocco.withLock { if tela === t { tela = nil } } }
     func istogramma(_ si: Bool) { blocco.withLock { istogrammaAttivo = si } }
 
     func arriva(_ b: CVPixelBuffer) {
@@ -105,6 +112,11 @@ final class Elaboratore: @unchecked Sendable {
         let (a, p, h) = blocco.withLock { () -> (Aggancio?, (posa: Posa, specchio: Bool, exif: CGImagePropertyOrientation)?, Bool) in
             ultimoFotogramma = b
             return (aggancio, posa, istogrammaAttivo)
+        }
+        if let (r, t) = blocco.withLock({ look.flatMap { l in tela.map { (l, $0) } } }) {
+            var o = Pellicola.Opzioni()
+            o.lato = 32
+            t.chiedi(.init(immagine: Pellicola.condivisa.rendi(CIImage(cvPixelBuffer: b), r, dati: DatiScatto(), o), zoom: 1, sposta: .zero, margine: 0, densita: 1))
         }
         if let a, n % 2 == 0 {
             a.aggiorna(b)

@@ -25,6 +25,7 @@ struct ProAICameraApp: App {
 struct Radice: View {
     @Environment(Fotocamera.self) private var cam
     @Environment(Archivio.self) private var archivio
+    @Environment(MieiLook.self) private var mieiLook
     @State private var libreria = false
 
     var body: some View {
@@ -37,6 +38,7 @@ struct Radice: View {
             .onChange(of: libreria) { _, aperta in if aperta { cam.coperta = true; cam.spegni() } }
             .onAppear {
                 cam.suFoto = { f, formato in ricevi(f, formato) }
+                if let id = UserDefaults.standard.string(forKey: "lookVivo") { cam.look = LookVivo.tutti(mieiLook).first { $0.id == id } }
                 #if targetEnvironment(simulator)
                 prove()
                 #endif
@@ -44,7 +46,10 @@ struct Radice: View {
     }
 
     private func ricevi(_ f: FotoScattata, _ formato: Formato) {
-        var r = Ricetta()
+        var r = cam.look?.ricetta ?? Ricetta()
+        r.geometria = Geometria()
+        r.zone = Zone()
+        r.usaElaborata = false
         // Il ritaglio si calcola sulla foto vera: vale anche se il telefono era quasi piatto.
         if let d = LettoreDati.dimensioni(f.grezza ?? f.elaborata ?? Data()), d.width > 0, d.height > 0 {
             let largo = d.width > d.height

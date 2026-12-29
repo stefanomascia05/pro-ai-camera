@@ -188,10 +188,9 @@ struct PannelloLook: View {
     }
     private func applica(_ l: MioLook) {
         m.cambia { r in
-            let g = r.geometria, u = r.usaElaborata
-            r = l.ricetta
-            r.geometria = g
-            r.usaElaborata = u
+            let z = r.zone
+            r = l.ricetta.applicata(a: r)
+            r.zone = z
         }
     }
 }
@@ -507,6 +506,52 @@ private struct RuotaColore: View {
                 .onTapGesture(count: 2) { ruota = Ruota(); fine() }
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+// MARK: Soggetto e sfondo
+
+struct PannelloSoggetto: View {
+    var m: ModelloEditor
+    @State private var parte = 0
+    @State private var sceltaSfondo = "Sfocatura"
+    @State private var sceltaSoggetto = "Luce"
+
+    private static let ev: (Double) -> String = { v in abs(v) < 0.02 ? "0 EV" : (v > 0 ? "+" : "−") + String(format: "%.2f EV", abs(v)).replacingOccurrences(of: ".", with: ",") }
+    private static func toni(_ z: WritableKeyPath<Ricetta, Zona>) -> [Regolazione] {
+        [
+            Regolazione(nome: "Luce", simbolo: "plusminus.circle", campo: z.appending(path: \.luce), intervallo: -3...3, passo: 0.05, formato: ev),
+            Regolazione(nome: "Contrasto", simbolo: "circle.lefthalf.filled", campo: z.appending(path: \.contrasto)),
+            Regolazione(nome: "Temperatura", simbolo: "thermometer.medium", campo: z.appending(path: \.temperatura)),
+            Regolazione(nome: "Saturazione", simbolo: "drop.fill", campo: z.appending(path: \.saturazione)),
+        ]
+    }
+    private static let sfondo = [Regolazione(nome: "Sfocatura", simbolo: "camera.aperture", campo: \.zone.sfocatura, intervallo: 0...1, formato: Regolazione.intero)] + toni(\.zone.sfondo)
+    private static let soggetto = toni(\.zone.soggetto)
+
+    var body: some View {
+        Group {
+            switch m.statoSoggetto {
+            case .trovato:
+                VStack(spacing: 0) {
+                    Sottoschede(nomi: ["Sfondo", "Soggetto"], scelta: $parte)
+                    if parte == 0 { Regolatore(m: m, voci: Self.sfondo, scelta: $sceltaSfondo) } else { Regolatore(m: m, voci: Self.soggetto, scelta: $sceltaSoggetto) }
+                }
+            case .assente:
+                VStack(spacing: 8) {
+                    Image(systemName: "person.and.background.dotted").font(.system(size: 26)).foregroundStyle(Tema.spento)
+                    Text("Qui non trovo un soggetto da separare dallo sfondo.").font(.footnote).foregroundStyle(Tema.spento).multilineTextAlignment(.center).frame(maxWidth: 260)
+                }
+                .frame(maxHeight: .infinity)
+            default:
+                VStack(spacing: 10) {
+                    ProgressView().tint(.white)
+                    Text("Cerco il soggetto…").font(.footnote).foregroundStyle(Tema.spento)
+                }
+                .frame(maxHeight: .infinity)
+            }
+        }
+        .task { await m.cercaSoggetto(mostra: true) }
     }
 }
 

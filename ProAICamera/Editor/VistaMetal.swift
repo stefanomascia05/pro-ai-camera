@@ -22,19 +22,20 @@ struct VistaMetal: UIViewRepresentable {
 final class TelaMetal: UIView {
     override class var layerClass: AnyClass { CAMetalLayer.self }
 
-    private let disegnatore: Disegnatore
+    let disegnatore: Disegnatore
     private var immagine: CIImage?
     private var zoom: CGFloat = 1
     private var sposta: CGSize = .zero
     private var margine: CGFloat = 0
     private var ritorno: NSObjectProtocol?
 
-    init() {
-        disegnatore = Disegnatore()
+    /// `dalVivo`: i fotogrammi arrivano direttamente dalla fotocamera e finché non ce n'è uno la tela è trasparente.
+    init(dalVivo: Bool = false) {
+        disegnatore = Disegnatore(dalVivo: dalVivo)
         super.init(frame: .zero)
         isUserInteractionEnabled = false
-        isOpaque = true
-        backgroundColor = .black
+        isOpaque = !dalVivo
+        backgroundColor = dalVivo ? .clear : .black
         let l = layer as! CAMetalLayer
         l.device = disegnatore.dispositivo
         l.pixelFormat = .bgra8Unorm
@@ -43,7 +44,7 @@ final class TelaMetal: UIView {
         l.contentsGravity = .resizeAspect
         disegnatore.strato = l
         ritorno = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.chiedi() }
+            MainActor.assumeIsolated { if let self, !self.disegnatore.dalVivo { self.chiedi() } }
         }
     }
     required init?(coder: NSCoder) { nil }
@@ -63,7 +64,7 @@ final class TelaMetal: UIView {
         let d = CGSize(width: (bounds.width * scala).rounded(), height: (bounds.height * scala).rounded())
         if d.width > 0, d.height > 0, d != l.drawableSize {
             l.drawableSize = d
-            chiedi()
+            if !disegnatore.dalVivo { chiedi() }
         }
     }
 
@@ -75,11 +76,14 @@ final class TelaMetal: UIView {
 }
 
 /// Tiene solo l'ultima richiesta: se ne arrivano dieci mentre disegna, ne disegna una.
-private final class Disegnatore: @unchecked Sendable {
+final class Disegnatore: @unchecked Sendable {
     struct Richiesta {
         var immagine: CIImage?
         var zoom: CGFloat, sposta: CGSize, margine: CGFloat, densita: CGFloat
     }
+
+    let dalVivo: Bool
+    init(dalVivo: Bool = false) { self.dalVivo = dalVivo }
 
     let dispositivo = MTLCreateSystemDefaultDevice()
     var strato: CAMetalLayer?
@@ -92,7 +96,7 @@ private final class Disegnatore: @unchecked Sendable {
         CIContext(mtlCommandQueue: $0, options: [
             .workingColorSpace: CGColorSpace(name: CGColorSpace.extendedLinearDisplayP3)!,
             .workingFormat: CIFormat.RGBAh,
-            .cacheIntermediates: true,
+            .cacheIntermediates: !dalVivo,
         ])
     }
 
@@ -117,7 +121,7 @@ private final class Disegnatore: @unchecked Sendable {
             if autoreleasepool(invoking: { disegna(r) }) { tentativi = 0; continue }
             // Nessun fotogramma libero: riprova, a meno che non sia già arrivata una richiesta più nuova.
             tentativi += 1
-            if tentativi > 8 { continue }
+            if dalVivo || tentativi > 8 { continue }        // dal vivo arriva subito il prossimo
             serratura.lock()
             if prossima == nil { prossima = r }
             serratura.unlock()
