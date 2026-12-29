@@ -18,7 +18,8 @@ extension View {
     /// Liquid Glass su iOS 26, materiale scuro su iOS 18.
     @ViewBuilder func vetro<S: Shape>(in forma: S, attivo: Bool = false, tocco: Bool = true) -> some View {
         if #available(iOS 26.0, *) {
-            self.glassEffect(attivo ? .regular.tint(Tema.accento).interactive(tocco) : .regular.interactive(tocco), in: forma)
+            // Un velo scuro: sopra un cielo chiaro il vetro diventa bianco e le scritte bianche sparirebbero.
+            self.glassEffect(.regular.tint(attivo ? Tema.accento : .black.opacity(0.32)).interactive(tocco), in: forma)
         } else {
             self.background(forma.fill(attivo ? AnyShapeStyle(Tema.accento) : AnyShapeStyle(.ultraThinMaterial)))
         }

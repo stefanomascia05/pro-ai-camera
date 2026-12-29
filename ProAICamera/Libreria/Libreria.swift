@@ -197,7 +197,7 @@ struct Libreria: View {
                 if occupato { ProgressView() } else {
                     Button("Modifica insieme", systemImage: "slider.horizontal.3") { modificaInsieme() }.disabled(scelte.isEmpty || archivio.inLavoro != nil)
                 }
-                Menu { scegliAlbum(scelte, album) } label: { Label("Album", systemImage: "rectangle.stack.badge.plus") }.disabled(scelte.isEmpty)
+                Menu { scegliAlbum(scelte, album) } label: { Label("Aggiungi ad album", systemImage: "rectangle.stack.badge.plus") }.disabled(scelte.isEmpty)
                 Spacer()
                 Button("Elimina", systemImage: "trash", role: .destructive) { chiedeElimina = true }.disabled(scelte.isEmpty || occupato)
             }

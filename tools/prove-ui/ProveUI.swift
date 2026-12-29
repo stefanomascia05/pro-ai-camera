@@ -221,7 +221,7 @@ final class ProveUI: XCTestCase {
         pausa(2); scatto("alb-libreria")
         tocca(celle.element(boundBy: tutte - 3), "apri il palazzo"); pausa(5)
         let originale = bottone("Originale")
-        for _ in 0..<4 where !originale.isHittable { app.scrollViews.firstMatch.swipeRight(); pausa(0.7) }
+        for _ in 0..<4 where originale.frame.minX < 0 || originale.frame.isInfinite { app.scrollViews.firstMatch.swipeRight(); pausa(0.7) }
         tocca(originale, "Originale"); pausa(1)
         tocca(bottone("Copia lo stile da una foto"), "da una foto"); pausa(6)
         verifica(bottone("Copiato").waitForExistence(timeout: 40) && bottone("Copiato").isSelected, "lo stile è applicato"); scatto("stile-Editor")
@@ -232,7 +232,7 @@ final class ProveUI: XCTestCase {
         tocca(bottone("Album"), "scheda Album"); pausa(1.5); scatto("alb-vuoto")
         tocca(bottone("Tutte"), "scheda Tutte"); pausa(1)
         tocca(bottone("Seleziona"), "seleziona"); tocca(celle.element(boundBy: 0), "foto 1"); tocca(celle.element(boundBy: 1), "foto 2"); pausa(1); scatto("alb-scelte")
-        tocca(app.toolbars.buttons["Album"].firstMatch, "menu album"); pausa(1.5); scatto("alb-menu")
+        tocca(bottone("Aggiungi ad album"), "menu album"); pausa(1.5); scatto("alb-menu")
         tocca(bottone("Nuovo album"), "nuovo album"); pausa(1.5)
         app.textFields.firstMatch.typeText("Barcellona"); pausa(0.5); scatto("alb-nome")
         tocca(bottone("Crea"), "crea"); pausa(3)
@@ -240,7 +240,7 @@ final class ProveUI: XCTestCase {
         tocca(bottone("Album Barcellona"), "apri l'album"); pausa(2.5); scatto("alb-dentro")
         verifica(celle.count == 2, "due foto nell'album: \(celle.count)")
         // Togli una foto dall'album: resta in libreria.
-        tocca(bottone("Seleziona"), "seleziona"); tocca(celle.element(boundBy: 0), "foto 1"); tocca(app.toolbars.buttons["Album"].firstMatch, "menu album"); pausa(1.5)
+        tocca(bottone("Seleziona"), "seleziona"); tocca(celle.element(boundBy: 0), "foto 1"); tocca(bottone("Aggiungi ad album"), "menu album"); pausa(1.5)
         tocca(bottone("Togli da questo album"), "togli"); pausa(2)
         verifica(celle.count == 1, "ne resta una: \(celle.count)"); scatto("alb-una")
         tocca(bottone("Altro"), "altro"); pausa(1); tocca(bottone("Elimina album"), "elimina album"); pausa(1.5); scatto("alb-elimina")

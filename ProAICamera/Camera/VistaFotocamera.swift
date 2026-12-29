@@ -183,6 +183,7 @@ struct VistaFotocamera: View {
             }
         }
         .padding(10)
+        .allowsHitTesting(cam.avanzamentoPosa == nil)
         .animation(.snappy(duration: 0.3), value: cam.scelta?.id)
         .animation(.snappy(duration: 0.3), value: cam.guida?.posa.id)
         .animation(.snappy(duration: 0.3), value: cam.pro)
@@ -505,7 +506,7 @@ struct VistaFotocamera: View {
     private var scatto: some View {
         HStack(spacing: 0) {
             capsula(cam.staGuardando ? nil : "viewfinder", "Trova", "Trova lo scatto") { cam.guarda() }
-                .disabled(cam.staGuardando)
+                .disabled(cam.staGuardando || cam.avanzamentoPosa != nil)
                 .frame(maxWidth: .infinity)
             Otturatore(allineato: cam.allineato, conto: cam.conto != nil || cam.avanzamentoPosa != nil, avanzamento: cam.avanzamentoPosa)
                 .environment(\.premuto, pressione != nil || (cam.staScattando && cam.avanzamentoPosa == nil))
@@ -520,6 +521,7 @@ struct VistaFotocamera: View {
                 .accessibilityHint("Tieni premuto per la raffica")
                 .accessibilityAction { cam.scatta() }
             capsula("rectangle.dashed", "Riquadro", "Disegna il riquadro", attiva: cam.disegna) { cam.disegna.toggle() }
+                .disabled(cam.avanzamentoPosa != nil)
                 .frame(maxWidth: .infinity)
         }
         .padding(.horizontal, 8)

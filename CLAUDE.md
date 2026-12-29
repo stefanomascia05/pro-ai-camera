@@ -8,7 +8,7 @@
 - Nome, icona, look e cornici sono originali. Non copiare nomi, grafica o risorse di altre app o marchi di pellicole.
 
 ## Dati dell'utente
-`Documents/Foto/<uuid>/` contiene `originale.*`, `foto.json` (con la `Ricetta`) e `miniatura.jpg`. I look salvati stanno in `Documents/look.json`. Si leggono con `JSONTollerante`: i campi nuovi devono avere un valore di default nella struct; quelli esistenti non vanno rinominati.
+`Documents/Foto/<uuid>/` contiene `originale.*`, `foto.json` (con la `Ricetta`) e `miniatura.jpg`. `soggetto.png` e `soggetto-raw.png` sono le maschere del soggetto: si possono cancellare, si ricalcolano. I look salvati stanno in `Documents/look.json`, gli album in `Documents/album.json` (ogni foto elenca i suoi in `foto.json`). Si leggono con `JSONTollerante`: i campi nuovi devono avere un valore di default nella struct; quelli esistenti non vanno rinominati.
 
 ## Build e prove
 - Push su `main` → workflow `Build IPA`: `.ipa` nel ramo `builds` (controlla `BUILD.txt`), workflow `Prove nel simulatore`: `tools/prove-ui/ProveUI.swift` usa l'app con tocchi veri (fotocamera, allineamento, libreria, editor) e pubblica `diario.txt` e schermate nei rami `prova-app-camera`, `prova-app-libreria`, `prova-app-editor`. Nel diario cerca `ERRORE`, `MANCA`, `INTOPPO`.
@@ -20,6 +20,15 @@
 - Stile delle app Apple su iOS 26: pannelli in `.vetro(in:)`, `PulsanteTondo`, `Segmenti`, controlli di sistema. Tinta generale bianca; `Tema.accento` (giallo) solo per ciò che è attivo, `Tema.verde` per allineato e interruttori.
 - Nella libreria la griglia resta in cima finché l'utente non scorre (`grigliaFerma`): senza, la prima fila finiva sotto la barra.
 - L'editor disegna fuori dal thread principale (`TelaMetal`), tenendo solo l'ultima richiesta.
+
+## Funzioni e dove stanno
+- **Look dal vivo**: `Elaboratore` sviluppa i fotogrammi e li manda alla `TelaMetal` del mirino (`LookVivi.swift`). Nel mirino solo colore e vignettatura; lo scatto riceve la ricetta completa in `Radice.ricevi`.
+- **Raffica**: dito fermo sul pulsante (`premi`/`rilascia`), `MotoreFotocamera.raffica`, voto in `Giudice`, scelta in `SceltaRaffica`. Se l'app va in secondo piano senza scegliere, si salva la migliore.
+- **Soggetto e sfondo**: `Separatore` (Vision) crea la maschera, `Pellicola` la usa per sfocatura e toni (`Ricetta.zone`).
+- **Lunga esposizione**: `LungaPosa` allinea i fotogrammi con l'inseguitore a 480x640 e li somma; in questa modalità l'uscita video è a piena risoluzione.
+- **Stile da una foto**: `CopiaStile` produce un `Colore` salvato in `Ricetta.stile`, attivo quando `look == "copiato"`.
+- **LUT**: `EsportaLUT`, Rec.709 in entrata e in uscita, 33 punti.
+- **Modifica insieme**: `VistaEditor(foto:insieme:)` e `Archivio.applica`; ritaglio, sorgente e seme restano di ogni foto (`Ricetta.applicata(a:)`).
 
 ## Punti delicati
 - Coordinate sempre normalizzate con origine in alto a sinistra; `Giro` converte tra anteprima verticale e immagine dritta.
