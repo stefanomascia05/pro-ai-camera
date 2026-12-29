@@ -649,7 +649,7 @@ final class Fotocamera {
         togliRiquadro()
         let formato = self.formato, tipo = tipoPosa, durata = Double(durataPosa), exif = livella.giro.exif, ferma = fermaPosa
         let finita: @MainActor (Data?, String?) -> Void = { d, avviso in
-            self.elaboratore.posa(nil)
+            self.elaboratore.lungaPosa(nil)
             self.motore.tieniFermo(false)
             self.staScattando = false
             self.avanzamentoPosa = nil
@@ -662,7 +662,7 @@ final class Fotocamera {
         motore.tieniFermo(true)
         // Tutto quello che segue gira sulla coda dei fotogrammi, uno alla volta.
         var posa: LungaPosa?, inizio = Date(), chiusa = false
-        elaboratore.posa { b in
+        elaboratore.lungaPosa { b in
             guard !chiusa else { return nil }
             guard let p = posa else {
                 posa = LungaPosa(b, tipo: tipo)

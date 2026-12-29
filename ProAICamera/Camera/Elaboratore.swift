@@ -83,7 +83,7 @@ final class Elaboratore: @unchecked Sendable {
     private var n = 0
     private var look: Ricetta?
     private var tela: Disegnatore?
-    private var posa: ((CVPixelBuffer) -> CIImage?)?
+    private var lunga: ((CVPixelBuffer) -> CIImage?)?
 
     var suRiquadro: (@Sendable (CGRect, Int) -> Void)?
     var suPosa: (@Sendable (Double?) -> Void)?
@@ -107,7 +107,7 @@ final class Elaboratore: @unchecked Sendable {
     /// Cambiando fotocamera la tela nuova nasce prima che la vecchia sparisca: si stacca solo la propria.
     func smetti(_ t: Disegnatore) { blocco.withLock { if tela === t { tela = nil } } }
     /// Mentre c'è una lunga esposizione i fotogrammi vanno solo a lei; quello che restituisce si vede nel mirino.
-    func posa(_ f: ((CVPixelBuffer) -> CIImage?)?) { blocco.withLock { posa = f } }
+    func lungaPosa(_ f: ((CVPixelBuffer) -> CIImage?)?) { blocco.withLock { lunga = f } }
     func istogramma(_ si: Bool) { blocco.withLock { istogrammaAttivo = si } }
 
     func arriva(_ b: CVPixelBuffer) {
@@ -116,7 +116,7 @@ final class Elaboratore: @unchecked Sendable {
             ultimoFotogramma = b
             return (aggancio, posa, istogrammaAttivo)
         }
-        let (r, t, f) = blocco.withLock { (look, tela, posa) }
+        let (r, t, f) = blocco.withLock { (look, tela, lunga) }
         func mostra(_ i: CIImage) {
             guard let t else { return }
             var o = Pellicola.Opzioni()
