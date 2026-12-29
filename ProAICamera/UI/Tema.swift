@@ -75,6 +75,7 @@ struct PulsanteTondo: View {
 struct Segmenti<T: Hashable>: View {
     var voci: [(valore: T, nome: String)]
     @Binding var scelta: T
+    var stretta = false
     @Namespace private var spazio
 
     var body: some View {
@@ -85,7 +86,7 @@ struct Segmenti<T: Hashable>: View {
                     Text(v.nome)
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(accesa ? Tema.accento : .white)
-                        .padding(.horizontal, 17)
+                        .padding(.horizontal, stretta ? 12 : 17)
                         .frame(height: 40)
                         .background { if accesa { Capsule().fill(.white.opacity(0.16)).matchedGeometryEffect(id: "pastiglia", in: spazio) } }
                         .contentShape(Capsule())

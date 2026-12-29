@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import simd
 import CoreImage
 
@@ -126,6 +127,9 @@ struct PannelloLook: View {
     @Environment(MieiLook.self) private var miei
     @State private var chiedeNome = false
     @State private var nome = ""
+    @State private var riferimento: PhotosPickerItem?
+    @State private var copia = false
+    @State private var fallita = false
 
     var body: some View {
         VStack(spacing: 10) {
@@ -145,6 +149,15 @@ struct PannelloLook: View {
                             Provino(sorgente: m.piccola, versione: m.versionePiccola, ricetta: provino(l), nome: l.nome, acceso: m.ricetta.look == l.id) { applica(l) }
                                 .id(l.id)
                                 .accessibilityHint(l.nota)
+                            if l.id == "originale" {
+                                daFoto
+                                if let s = m.ricetta.stile {
+                                    Provino(sorgente: m.piccola, versione: m.versionePiccola &+ s.hashValue, ricetta: provinoCopiato, nome: "Copiato", acceso: m.ricetta.look == Ricetta.copiato) {
+                                        m.cambia { $0.look = Ricetta.copiato; $0.forzaLook = 1 }
+                                    }
+                                    .id(Ricetta.copiato)
+                                }
+                            }
                         }
                         ForEach(miei.tutti) { l in
                             Provino(sorgente: m.piccola, versione: m.versionePiccola, ricetta: l.ricetta, nome: l.nome, acceso: false) { applica(l) }
@@ -165,11 +178,68 @@ struct PannelloLook: View {
             }
         }
         .padding(.top, 8)
+        .onChange(of: riferimento) { _, r in
+            guard let r else { return }
+            riferimento = nil
+            Task { copiaStile(try? await r.loadTransferable(type: Data.self)) }
+        }
+        .alert("Non riesco a copiare lo stile", isPresented: $fallita) {} message: { Text("Prova con un'altra foto.") }
         .alert("Salva come look", isPresented: $chiedeNome) {
             TextField("Nome", text: $nome)
             Button("Salva") { miei.aggiungi(nome.isEmpty ? "Il mio look" : nome, m.ricetta) }
             Button("Annulla", role: .cancel) {}
         } message: { Text("Comprende look, luce, colore, effetti e cornice.") }
+    }
+
+    /// Prende toni e colori da una foto che ti piace.
+    @ViewBuilder private var daFoto: some View {
+        let etichetta = VStack(spacing: 3) {
+            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Tema.riempimento)
+                .overlay { if copia { ProgressView().tint(.white) } else { Image(systemName: "photo.badge.plus").font(.system(size: 20, weight: .medium)).foregroundStyle(.white) } }
+                .frame(width: 66, height: 66).padding(4)
+            Text("Da una foto").font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.65)).lineLimit(1).frame(width: 74)
+        }
+        #if targetEnvironment(simulator)
+        if let p = Prova.valore("stile") {
+            Button { copiaStile(FileManager.default.contents(atPath: p)) } label: { etichetta }.buttonStyle(.plain).accessibilityLabel("Copia lo stile da una foto")
+        } else { sceltaFoto(etichetta) }
+        #else
+        sceltaFoto(etichetta)
+        #endif
+    }
+    private func sceltaFoto(_ e: some View) -> some View {
+        PhotosPicker(selection: $riferimento, matching: .images) { e }.buttonStyle(.plain).disabled(copia).accessibilityLabel("Copia lo stile da una foto")
+    }
+
+    private func copiaStile(_ d: Data?) {
+        guard let d, let s = m.piccola else { fallita = true; return }
+        copia = true
+        Task {
+            let c = await Task.detached(priority: .userInitiated) { () -> Colore? in
+                var o = Pellicola.Opzioni()
+                o.tetto = s.tetto
+                let neutra = Pellicola.condivisa.rendi(s.immagine, Ricetta(), dati: DatiScatto(), o)
+                guard let r = Anteprime.piccola(d, lato: 480),
+                      let f = Pellicola.condivisa.contesto.createCGImage(neutra, from: neutra.extent.integral, format: .RGBA8, colorSpace: Pellicola.p3) else { return nil }
+                return CopiaStile.colore(da: r, per: f)
+            }.value
+            copia = false
+            guard let c else { fallita = true; return }
+            m.cambia { r in
+                r.look = Ricetta.copiato
+                r.stile = c
+                r.forzaLook = 1
+                r.effetti = Look.trova("originale").effetti(da: r.effetti)
+            }
+        }
+    }
+
+    private var provinoCopiato: Ricetta {
+        var r = Ricetta()
+        r.look = Ricetta.copiato
+        r.stile = m.ricetta.stile
+        r.colore = m.ricetta.colore
+        return r
     }
 
     private func provino(_ l: Look) -> Ricetta {

@@ -139,7 +139,7 @@ struct VistaFotocamera: View {
                 #else
                 Anteprima(sessione: cam.motore.sessione)
                 #endif
-                if cam.look != nil { MirinoLook(elaboratore: cam.elaboratore).id(cam.frontale) }
+                if cam.look != nil || cam.lunga { MirinoLook(elaboratore: cam.elaboratore).id(cam.frontale) }
                 Mirino(area: area, tratto: $tratto)
                 if let f = fuoco { segnoFuoco.position(f) }
                 if cam.fuocoBloccato && fuoco == nil { bloccato }
@@ -178,7 +178,7 @@ struct VistaFotocamera: View {
             GruppoVetro(spazio: 8) {
                 VStack(spacing: 10) {
                     if cam.scelta == nil { rigaZoom }
-                    if cam.scelta != nil { pannelloProposte } else if mostraLook { StrisciaLook() } else if cam.guida != nil { pannelloPosa } else if cam.pro && !cam.frontale { PannelloPro() }
+                    if cam.scelta != nil { pannelloProposte } else if mostraLook { StrisciaLook() } else if cam.lunga { pannelloLunga } else if cam.guida != nil { pannelloPosa } else if cam.pro && !cam.frontale { PannelloPro() }
                 }
             }
         }
@@ -187,6 +187,7 @@ struct VistaFotocamera: View {
         .animation(.snappy(duration: 0.3), value: cam.guida?.posa.id)
         .animation(.snappy(duration: 0.3), value: cam.pro)
         .animation(.snappy(duration: 0.3), value: mostraLook)
+        .animation(.snappy(duration: 0.3), value: cam.lunga)
         .animation(.snappy(duration: 0.25), value: cam.messaggio)
     }
 
@@ -195,6 +196,8 @@ struct VistaFotocamera: View {
             Avviso(testo: m)
         } else if cam.valutando {
             Avviso(testo: "Scelgo la migliore…")
+        } else if cam.avanzamentoPosa != nil {
+            Avviso(testo: "Tieni fermo il telefono")
         } else if cam.disegna {
             Avviso(testo: "Trascina un dito per disegnare il riquadro")
         } else if cam.bersaglio != nil && !cam.suggerimento.isEmpty {
@@ -442,6 +445,20 @@ struct VistaFotocamera: View {
         .vetro(in: RoundedRectangle(cornerRadius: 26, style: .continuous), tocco: false)
     }
 
+    private var pannelloLunga: some View {
+        @Bindable var cam = cam
+        return VStack(spacing: 8) {
+            Picker("Che cosa", selection: $cam.tipoPosa) { ForEach(LungaPosa.Tipo.allCases) { Text($0.nome).tag($0) } }.pickerStyle(.segmented)
+            Picker("Durata", selection: $cam.durataPosa) { ForEach([1, 2, 4, 8], id: \.self) { Text("\($0) s").tag($0) } }.pickerStyle(.segmented)
+            Text(cam.tipoPosa == .acqua ? "Per cascate, mare, nuvole e folla." : "Per fari, luna park e scie di luce al buio.")
+                .font(.system(size: 13)).foregroundStyle(.white.opacity(0.75))
+        }
+        .padding(12)
+        .vetro(in: RoundedRectangle(cornerRadius: 26, style: .continuous), tocco: false)
+        .opacity(cam.avanzamentoPosa == nil ? 1 : 0)
+        .disabled(cam.avanzamentoPosa != nil)
+    }
+
     private var pannelloProposte: some View {
         HStack(spacing: 6) {
             iconaPannello("xmark", "Togli il riquadro") { cam.togliRiquadro() }
@@ -490,8 +507,8 @@ struct VistaFotocamera: View {
             capsula(cam.staGuardando ? nil : "viewfinder", "Trova", "Trova lo scatto") { cam.guarda() }
                 .disabled(cam.staGuardando)
                 .frame(maxWidth: .infinity)
-            Otturatore(allineato: cam.allineato, conto: cam.conto != nil)
-                .environment(\.premuto, pressione != nil || cam.staScattando)
+            Otturatore(allineato: cam.allineato, conto: cam.conto != nil || cam.avanzamentoPosa != nil, avanzamento: cam.avanzamentoPosa)
+                .environment(\.premuto, pressione != nil || (cam.staScattando && cam.avanzamentoPosa == nil))
                 .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .local)
                     .updating($pressione) { v, p, _ in p = Pressione(fuori: hypot(v.translation.width, v.translation.height) > 90) })
                 .onChange(of: pressione) { prima, ora in
@@ -499,7 +516,7 @@ struct VistaFotocamera: View {
                 }
                 .accessibilityElement()
                 .accessibilityAddTraits(.isButton)
-                .accessibilityLabel(cam.conto != nil ? "Annulla autoscatto" : "Scatta")
+                .accessibilityLabel(cam.conto != nil ? "Annulla autoscatto" : (cam.avanzamentoPosa != nil ? "Termina la posa" : "Scatta"))
                 .accessibilityHint("Tieni premuto per la raffica")
                 .accessibilityAction { cam.scatta() }
             capsula("rectangle.dashed", "Riquadro", "Disegna il riquadro", attiva: cam.disegna) { cam.disegna.toggle() }
@@ -528,19 +545,24 @@ struct VistaFotocamera: View {
 
     private struct Pressione: Equatable { var fuori = false }
 
-    private enum Modo: Hashable { case pose, foto, pro }
+    private enum Modo: Hashable { case pose, foto, lunga, pro }
 
     private var modo: Binding<Modo> {
-        Binding(get: { cam.pro ? .pro : (cam.guida != nil || mostraPose ? .pose : .foto) }, set: { n in
+        Binding(get: { cam.pro ? .pro : cam.lunga ? .lunga : (cam.guida != nil || mostraPose ? .pose : .foto) }, set: { n in
             switch n {
             case .foto:
                 cam.guida = nil
                 cam.impostaPro(false)
+                cam.impostaLunga(false)
+            case .lunga:
+                cam.guida = nil
+                cam.impostaLunga(true)
             case .pro:
                 cam.guida = nil
                 cam.impostaPro(true)
             case .pose:
                 cam.impostaPro(false)
+                cam.impostaLunga(false)
                 mostraPose = true
             }
         })
@@ -555,7 +577,8 @@ struct VistaFotocamera: View {
                 .buttonStyle(Premibile())
                 .accessibilityLabel("Le tue foto")
                 Spacer()
-                Segmenti(voci: cam.frontale ? [(Modo.pose, "Pose"), (.foto, "Foto")] : [(Modo.pose, "Pose"), (.foto, "Foto"), (.pro, "Pro")], scelta: modo)
+                Segmenti(voci: cam.frontale ? [(Modo.pose, "Pose"), (.foto, "Foto")] : [(Modo.pose, "Pose"), (.foto, "Foto"), (.lunga, "Lunga"), (.pro, "Pro")], scelta: modo, stretta: true)
+                    .disabled(cam.avanzamentoPosa != nil)
                 Spacer()
                 PulsanteTondo(simbolo: "arrow.triangle.2.circlepath", nome: "Cambia fotocamera", lato: 48, giro: giro) { cam.giraFotocamera() }
             }
@@ -629,10 +652,15 @@ private struct MiniRiquadro: View {
 struct Otturatore: View {
     var allineato: Bool
     var conto: Bool
+    var avanzamento: Double?
     @Environment(\.premuto) private var premuto
     var body: some View {
         ZStack {
-            Circle().strokeBorder(allineato ? Tema.verde : .white, lineWidth: 4).frame(width: 78, height: 78)
+            Circle().strokeBorder(allineato ? Tema.verde : .white.opacity(avanzamento == nil ? 1 : 0.3), lineWidth: 4).frame(width: 78, height: 78)
+            if let avanzamento {
+                Circle().trim(from: 0, to: avanzamento).stroke(Tema.accento, style: StrokeStyle(lineWidth: 4, lineCap: .round)).rotationEffect(.degrees(-90)).frame(width: 74, height: 74)
+                    .animation(.linear(duration: 0.15), value: avanzamento)
+            }
             RoundedRectangle(cornerRadius: conto ? 8 : 33, style: .continuous)
                 .fill(allineato ? Tema.verde : .white)
                 .frame(width: conto ? 30 : 66, height: conto ? 30 : 66)

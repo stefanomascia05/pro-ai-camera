@@ -83,6 +83,7 @@ final class Elaboratore: @unchecked Sendable {
     private var n = 0
     private var look: Ricetta?
     private var tela: Disegnatore?
+    private var posa: ((CVPixelBuffer) -> CIImage?)?
 
     var suRiquadro: (@Sendable (CGRect, Int) -> Void)?
     var suPosa: (@Sendable (Double?) -> Void)?
@@ -105,6 +106,8 @@ final class Elaboratore: @unchecked Sendable {
     func disegna(su t: Disegnatore) { blocco.withLock { tela = t } }
     /// Cambiando fotocamera la tela nuova nasce prima che la vecchia sparisca: si stacca solo la propria.
     func smetti(_ t: Disegnatore) { blocco.withLock { if tela === t { tela = nil } } }
+    /// Mentre c'è una lunga esposizione i fotogrammi vanno solo a lei; quello che restituisce si vede nel mirino.
+    func posa(_ f: ((CVPixelBuffer) -> CIImage?)?) { blocco.withLock { posa = f } }
     func istogramma(_ si: Bool) { blocco.withLock { istogrammaAttivo = si } }
 
     func arriva(_ b: CVPixelBuffer) {
@@ -113,11 +116,21 @@ final class Elaboratore: @unchecked Sendable {
             ultimoFotogramma = b
             return (aggancio, posa, istogrammaAttivo)
         }
-        if let (r, t) = blocco.withLock({ look.flatMap { l in tela.map { (l, $0) } } }) {
+        let (r, t, f) = blocco.withLock { (look, tela, posa) }
+        func mostra(_ i: CIImage) {
+            guard let t else { return }
             var o = Pellicola.Opzioni()
             o.lato = 32
-            t.chiedi(.init(immagine: Pellicola.condivisa.rendi(CIImage(cvPixelBuffer: b), r, dati: DatiScatto(), o), zoom: 1, sposta: .zero, margine: 0, densita: 1))
+            // I fotogrammi interi sono molto più grandi dello schermo.
+            let k = 1700 / max(i.extent.width, i.extent.height)
+            let p = k < 1 ? i.transformed(by: CGAffineTransform(scaleX: k, y: k), highQualityDownsample: true) : i
+            t.chiedi(.init(immagine: r.map { Pellicola.condivisa.rendi(p, $0, dati: DatiScatto(), o) } ?? p, zoom: 1, sposta: .zero, margine: 0, densita: 1))
         }
+        if let f {
+            if let i = f(b) { mostra(i) }
+            return
+        }
+        if r != nil { mostra(CIImage(cvPixelBuffer: b)) }
         if let a, n % 2 == 0 {
             a.aggiorna(b)
             // Nel frattempo il riquadro può essere stato tolto o sostituito.

@@ -114,7 +114,7 @@ final class MotoreFotocamera: NSObject, @unchecked Sendable, AVCaptureVideoDataO
 
     /// In automatico si usa la fotocamera "virtuale" (cambia obiettivo da sola); in Pro il singolo obiettivo,
     /// l'unico che accetta tempi, ISO e fuoco manuali.
-    func configura(frontale: Bool, pro: Bool, obiettivo: AVCaptureDevice.DeviceType?, raw: Bool, alta: Bool) {
+    func configura(frontale: Bool, pro: Bool, obiettivo: AVCaptureDevice.DeviceType?, raw: Bool, alta: Bool, posa: Bool = false) {
         coda.async {
             self.rawAttivo = raw
             self.altaRisoluzione = alta
@@ -152,6 +152,8 @@ final class MotoreFotocamera: NSObject, @unchecked Sendable, AVCaptureVideoDataO
                 self.video.automaticallyConfiguresOutputBufferDimensions = false
                 self.video.deliversPreviewSizedOutputBuffers = true
             }
+            // Per la lunga esposizione servono i fotogrammi interi, non quelli grandi quanto lo schermo.
+            if self.video.deliversPreviewSizedOutputBuffers == posa { self.video.deliversPreviewSizedOutputBuffers = !posa }
             if let c = self.video.connection(with: .video) {
                 if c.isVideoRotationAngleSupported(90) { c.videoRotationAngle = 90 }
                 if c.isVideoMirroringSupported {
@@ -293,6 +295,22 @@ final class MotoreFotocamera: NSObject, @unchecked Sendable, AVCaptureVideoDataO
                 if d.isExposureModeSupported(modo) { d.exposureMode = modo }
             }
             d.isSubjectAreaChangeMonitoringEnabled = !blocca
+        }
+    }
+
+    /// Durante la lunga esposizione luce, colore e fuoco non devono cambiare.
+    func tieniFermo(_ si: Bool) {
+        coda.async {
+            guard let d = self.dispositivo, (try? d.lockForConfiguration()) != nil else { return }
+            if si {
+                if d.isExposureModeSupported(.locked) { d.exposureMode = .locked }
+                if d.isWhiteBalanceModeSupported(.locked) { d.whiteBalanceMode = .locked }
+                if d.isFocusModeSupported(.locked) { d.focusMode = .locked }
+            } else if d.isWhiteBalanceModeSupported(.continuousAutoWhiteBalance) {
+                d.whiteBalanceMode = .continuousAutoWhiteBalance
+            }
+            d.unlockForConfiguration()
+            if !si { self.fuocoContinuo() }
         }
     }
 

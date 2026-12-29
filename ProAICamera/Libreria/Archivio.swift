@@ -13,6 +13,14 @@ struct Foto: Identifiable, Codable, Hashable {
     var dati = DatiScatto()
     var ricetta = Ricetta()
     var versione = 0                // cresce a ogni modifica, per rinfrescare le miniature
+    var preferita = false
+    var album: [UUID] = []
+}
+
+struct Album: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var nome = ""
+    var creato = Date()
 }
 
 /// Le foto vivono nella cartella Documenti dell'app: una cartella per scatto, con originale intatto e ricetta a parte.
@@ -31,7 +39,50 @@ final class Archivio {
     nonisolated static func originale(_ f: Foto) -> URL { cartella(f.id).appendingPathComponent(f.file) }
     nonisolated static func miniatura(_ id: UUID) -> URL { cartella(id).appendingPathComponent("miniatura.jpg") }
 
-    init() { leggi() }
+    init() {
+        leggi()
+        if let d = try? Data(contentsOf: Self.fileAlbum), let a = try? JSONSerialization.jsonObject(with: d) as? [Any] {
+            album = a.compactMap { v in (try? JSONSerialization.data(withJSONObject: v)).flatMap { JSONTollerante.leggi(Album.self, da: $0, base: Album()) } }
+        }
+    }
+
+    // MARK: Album e preferite
+
+    private(set) var album: [Album] = []
+    private nonisolated static let fileAlbum = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("album.json")
+    private func salvaAlbum() { if let d = try? JSONEncoder().encode(album) { try? d.write(to: Self.fileAlbum, options: .atomic) } }
+
+    /// Cambia solo le informazioni, non l'immagine: la miniatura resta com'è.
+    private func annota(_ ids: Set<UUID>, _ m: (inout Foto) -> Void) {
+        for i in foto.indices where ids.contains(foto[i].id) {
+            m(&foto[i])
+            Self.scrivi(foto[i])
+        }
+    }
+    func preferita(_ ids: Set<UUID>, _ si: Bool) { annota(ids) { $0.preferita = si } }
+    func metti(_ ids: Set<UUID>, in a: UUID) { annota(ids) { if !$0.album.contains(a) { $0.album.append(a) } } }
+    func togli(_ ids: Set<UUID>, da a: UUID) { annota(ids) { $0.album.removeAll { $0 == a } } }
+
+    @discardableResult
+    func creaAlbum(_ nome: String) -> Album {
+        let n = nome.trimmingCharacters(in: .whitespacesAndNewlines)
+        let a = Album(nome: n.isEmpty ? "Nuovo album" : n)
+        album.append(a)
+        salvaAlbum()
+        return a
+    }
+    func rinomina(_ id: UUID, _ nome: String) {
+        let n = nome.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty, let i = album.firstIndex(where: { $0.id == id }) else { return }
+        album[i].nome = n
+        salvaAlbum()
+    }
+    /// Le foto restano: sparisce solo il raccoglitore.
+    func eliminaAlbum(_ id: UUID) {
+        togli(Set(foto.filter { $0.album.contains(id) }.map(\.id)), da: id)
+        album.removeAll { $0.id == id }
+        salvaAlbum()
+    }
 
     private func leggi() {
         let voci = (try? FileManager.default.contentsOfDirectory(at: Self.radice, includingPropertiesForKeys: nil)) ?? []
@@ -79,7 +130,13 @@ final class Archivio {
     func aggiorna(_ f: Foto) async {
         var n = f
         n.versione += 1
-        if let i = foto.firstIndex(where: { $0.id == f.id }) { n.versione = foto[i].versione + 1; foto[i] = n }
+        if let i = foto.firstIndex(where: { $0.id == f.id }) {
+            // Mentre era aperta nell'editor la foto può essere finita tra le preferite o in un album.
+            n = foto[i]
+            n.ricetta = f.ricetta
+            n.versione += 1
+            foto[i] = n
+        }
         let pronta = n
         await Task.detached(priority: .userInitiated) {
             Self.scrivi(pronta)

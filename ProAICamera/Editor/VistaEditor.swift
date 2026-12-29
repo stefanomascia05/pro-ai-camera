@@ -109,6 +109,9 @@ struct VistaEditor: View {
                     .disabled(occupato)
                     .accessibilityLabel("Esporta")
                     Menu {
+                        if let f = archivio.foto.first(where: { $0.id == m.foto.id }) {
+                            Button(f.preferita ? "Togli dalle preferite" : "Aggiungi alle preferite", systemImage: f.preferita ? "heart.slash" : "heart") { archivio.preferita([f.id], !f.preferita) }
+                        }
                         Button("Copia modifiche", systemImage: "doc.on.doc") { Self.appunti = m.ricetta; avvisa("Modifiche copiate") }
                         Button("Incolla modifiche", systemImage: "doc.on.clipboard") { incolla() }.disabled(Self.appunti == nil)
                         Button("Esporta look come LUT", systemImage: "cube") { condividiLUT() }.disabled(preparaLUT)
@@ -284,7 +287,7 @@ struct VistaEditor: View {
     private func condividiLUT() {
         m.registra()
         preparaLUT = true
-        let r = m.ricetta, nome = r.look == "originale" ? "Pro AI Camera" : Look.trova(r.look).nome
+        let r = m.ricetta, nome = r.look == "originale" ? "Pro AI Camera" : (r.look == Ricetta.copiato ? "Stile copiato" : Look.trova(r.look).nome)
         Task {
             let u = await Task.detached(priority: .userInitiated) { () -> URL? in
                 let u = FileManager.default.temporaryDirectory.appendingPathComponent("\(nome).cube")

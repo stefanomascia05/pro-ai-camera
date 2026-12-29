@@ -59,6 +59,7 @@ struct LookVivo: Identifiable, Equatable {
         var r = Ricetta()
         r.look = ricetta.look
         r.forzaLook = ricetta.forzaLook
+        r.stile = ricetta.stile
         r.colore = ricetta.colore
         r.effetti.vignettatura = ricetta.effetti.vignettatura
         return r
@@ -147,6 +148,17 @@ final class Fotocamera {
         }
     }
 
+    // Lunga esposizione
+    private(set) var lunga = false
+    var tipoPosa = LungaPosa.Tipo(rawValue: UserDefaults.standard.string(forKey: "tipoPosa") ?? "") ?? .acqua {
+        didSet { UserDefaults.standard.set(tipoPosa.rawValue, forKey: "tipoPosa") }
+    }
+    var durataPosa = UserDefaults.standard.object(forKey: "durataPosa") as? Int ?? 2 {
+        didSet { UserDefaults.standard.set(durataPosa, forKey: "durataPosa") }
+    }
+    private(set) var avanzamentoPosa: Double?       // 0...1 mentre la posa è in corso
+    @ObservationIgnored private let fermaPosa = Interruttore()
+
     // Raffica
     static let massimoRaffica = 30
     private(set) var contoRaffica: Int?         // scatti fatti finora, nil se non è in corso
@@ -218,6 +230,7 @@ final class Fotocamera {
     }
 
     func spegni() {
+        fermaPosa.acceso = true
         motore.ferma()
         livella.ferma()
         compito?.cancel()
@@ -230,7 +243,7 @@ final class Fotocamera {
     func configura() {
         #if !targetEnvironment(simulator)
         motore.configura(frontale: frontale, pro: pro && !frontale, obiettivo: obiettivoPro, raw: raw && pro,
-                         alta: UserDefaults.standard.bool(forKey: "altaRisoluzione"))
+                         alta: UserDefaults.standard.bool(forKey: "altaRisoluzione"), posa: lunga)
         #endif
         elaboratore.istogramma(pro)
     }
@@ -238,14 +251,27 @@ final class Fotocamera {
     func giraFotocamera() {
         frontale.toggle()
         fuocoBloccato = false
+        lunga = false
         togliRiquadro()
         manuali = ImpostazioniManuali()
         configura()
         aggiornaGuida()
     }
 
+    func impostaLunga(_ si: Bool) {
+        guard lunga != si else { return }
+        if si {
+            if frontale { frontale = false }
+            impostaPro(false)
+        }
+        lunga = si
+        togliRiquadro()
+        configura()
+    }
+
     func impostaPro(_ si: Bool) {
         guard pro != si else { return }
+        if si { lunga = false }
         if si && frontale { frontale = false }
         pro = si
         if !pro { manuali = ImpostazioniManuali() }
@@ -516,7 +542,7 @@ final class Fotocamera {
     func premi() {
         guard !dito.acceso, permesso == .dato else { return }
         dito.acceso = true
-        guard autoscatto == 0, conto == nil, !staScattando, !valutando, raffica == nil else { return }
+        guard autoscatto == 0, conto == nil, !lunga, !staScattando, !valutando, raffica == nil else { return }
         attesa = Task {
             try? await Task.sleep(for: .milliseconds(380))
             if !Task.isCancelled, dito.acceso { avviaRaffica() }
@@ -591,6 +617,10 @@ final class Fotocamera {
     // MARK: Scatto
 
     func scatta() {
+        if avanzamentoPosa != nil {     // un secondo tocco la chiude prima, tenendo quello che c'è
+            fermaPosa.acceso = true
+            return
+        }
         guard permesso == .dato, !staScattando else { return }
         if conto != nil {       // secondo tocco: annulla l'autoscatto
             compito?.cancel()
@@ -611,7 +641,56 @@ final class Fotocamera {
         }
     }
 
+    /// Somma i fotogrammi per `durataPosa` secondi. Il telefono si tiene in mano: ci pensa l'allineamento.
+    private func avviaPosa() {
+        staScattando = true
+        avanzamentoPosa = 0
+        fermaPosa.acceso = false
+        togliRiquadro()
+        let formato = self.formato, tipo = tipoPosa, durata = Double(durataPosa), exif = livella.giro.exif, ferma = fermaPosa
+        let finita: @MainActor (Data?, String?) -> Void = { d, avviso in
+            self.elaboratore.posa(nil)
+            self.motore.tieniFermo(false)
+            self.staScattando = false
+            self.avanzamentoPosa = nil
+            if let d {
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                self.suFoto?(FotoScattata(elaborata: d, grezza: nil), formato)
+            }
+            if let avviso { self.messaggio = avviso; self.pulisciMessaggio(dopo: 3.5) }
+        }
+        motore.tieniFermo(true)
+        // Tutto quello che segue gira sulla coda dei fotogrammi, uno alla volta.
+        var posa: LungaPosa?, inizio = Date(), chiusa = false
+        elaboratore.posa { b in
+            guard !chiusa else { return nil }
+            guard let p = posa else {
+                posa = LungaPosa(b, tipo: tipo)
+                inizio = Date()
+                if posa == nil {
+                    chiusa = true
+                    Task { @MainActor in finita(nil, "Lunga esposizione non riuscita. Riprova.") }
+                }
+                return nil
+            }
+            let esito = p.aggiungi(b), passati = Date().timeIntervalSince(inizio)
+            if passati >= durata || ferma.acceso || esito == .troppoLontano {
+                chiusa = true
+                // Troppo pochi fotogrammi non sono una lunga esposizione.
+                let buona = p.quanti >= 6
+                let d = buona ? p.foto(exif, durata: min(durata, passati)) : nil
+                let avviso: String? = !buona ? "Ti sei mosso troppo. Tieni il telefono più fermo e riprova."
+                    : (esito == .troppoLontano ? "Ti sei spostato: ho tenuto i primi \(Compositore.numero(passati)) secondi." : nil)
+                Task { @MainActor in finita(d, avviso) }
+                return p.perMirino()
+            }
+            Task { @MainActor in if self.avanzamentoPosa != nil { self.avanzamentoPosa = min(1, passati / durata) } }
+            return p.quanti % 3 == 0 ? p.perMirino() : nil
+        }
+    }
+
     private func scattaOra() {
+        if lunga { avviaPosa(); return }
         staScattando = true
         let formato = self.formato
         let finito: @Sendable (FotoScattata) -> Void = { f in
