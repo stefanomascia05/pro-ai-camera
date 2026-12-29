@@ -135,16 +135,55 @@ enum Cornice: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// Regolazioni che valgono solo per una parte della foto: si sommano a quelle generali.
+struct Zona: Codable, Hashable {
+    var luce: Float = 0             // EV
+    var contrasto: Float = 0
+    var temperatura: Float = 0
+    var saturazione: Float = 0
+    var neutra: Bool { self == Zona() }
+}
+
+/// Soggetto e sfondo regolati separatamente.
+struct Zone: Codable, Hashable {
+    var soggetto = Zona()
+    var sfondo = Zona()
+    var sfocatura: Float = 0
+    var attive: Bool { self != Zone() }
+    var toni: Bool { !soggetto.neutra || !sfondo.neutra }
+}
+
+extension Colore {
+    func con(_ z: Zona) -> Colore {
+        var c = self
+        c.esposizione += z.luce
+        c.contrasto = min(1.2, max(-1, c.contrasto + z.contrasto))
+        c.temperatura = min(1.2, max(-1.2, c.temperatura + z.temperatura))
+        c.saturazione = max(-1, c.saturazione + z.saturazione)
+        return c
+    }
+}
+
 struct Ricetta: Codable, Hashable {
     var look: String = "originale"
     var forzaLook: Float = 1
     var colore = Colore()
     var effetti = Effetti()
     var geometria = Geometria()
+    var zone = Zone()
     var cornice: Cornice = .nessuna
     var timbroData = false
     /// Per gli scatti RAW: usa la versione già sviluppata dall'iPhone invece del RAW.
     var usaElaborata = false
+
+    /// Quello che si trasferisce da una foto all'altra: ritaglio e sorgente restano quelli della foto.
+    func applicata(a foto: Ricetta) -> Ricetta {
+        var r = self
+        r.geometria = foto.geometria
+        r.usaElaborata = foto.usaElaborata
+        r.effetti.seme = foto.effetti.seme
+        return r
+    }
 }
 
 struct DatiScatto: Codable, Hashable {

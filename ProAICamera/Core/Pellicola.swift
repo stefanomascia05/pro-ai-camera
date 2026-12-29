@@ -29,6 +29,8 @@ final class Pellicola {
         var lato: Int = 40              // lato del cubo LUT
         var soloGeometria = false
         var ignoraRitaglio = false      // mentre si sta ritagliando
+        var maschera: CIImage?          // soggetto in bianco, su tutta la foto originale
+        var evidenzia = false           // scurisce lo sfondo per far vedere che cosa è stato trovato
     }
 
     // MARK: Catena completa
@@ -39,6 +41,8 @@ final class Pellicola {
         guard e.width > 1, e.height > 1, !o.soloGeometria else { return img }
         let fx = r.effetti
         let lungo = max(e.width, e.height)
+        let m = r.zone.attive || o.evidenzia ? o.maschera.map { maschera($0, sorgente.extent, r.geometria, o, e) } : nil
+        if let m, r.zone.sfocatura > 0 { img = sfocaSfondo(img, m, Double(r.zone.sfocatura), lungo) }
 
         if fx.chiarezza != 0 {
             img = img.clampedToExtent()
@@ -59,11 +63,17 @@ final class Pellicola {
         if fx.bagliore > 0 { img = bagliore(img, Double(fx.bagliore), lungo) }
 
         let servono = fx.vignettatura > 0 || fx.infiltrazione > 0 || fx.polvere > 0 || fx.graffi > 0 || fx.grana > 0
-        let base = Base(r.colore, tetto: o.tetto)
-        if servono || !base.neutra || coloreAttivo(r) {
+        let zone = m != nil && r.zone.toni
+        if servono || zone || !Base(r.colore, tetto: o.tetto).neutra || coloreAttivo(r) {
             // Da qui i valori sono "gamma" 0...1: le fusioni somigliano a quelle dei programmi di fotoritocco.
-            var g = codifica(img, base)
-            if coloreAttivo(r) { g = colore(g, r, o) }
+            func sviluppa(_ c: Colore) -> CIImage {
+                var q = r
+                q.colore = c
+                let g = codifica(img, Base(c, tetto: o.tetto))
+                return coloreAttivo(q) ? colore(g, q, o) : g
+            }
+            var g: CIImage
+            if let m, zone { g = fondi(sviluppa(r.colore.con(r.zone.soggetto)), sviluppa(r.colore.con(r.zone.sfondo)), m, e) } else { g = sviluppa(r.colore) }
             if fx.infiltrazione > 0 { g = infiltrazione(g, Double(fx.infiltrazione), seme: fx.seme) }
             if fx.vignettatura > 0 { g = vignetta(g, Double(fx.vignettatura)) }
             if fx.grana > 0 { g = grana(g, Double(fx.grana), Double(fx.granaGrossa), seme: fx.seme, lungo: lungo) }
@@ -71,6 +81,7 @@ final class Pellicola {
             if fx.graffi > 0 { g = trama(g, "graffi", Double(fx.graffi), seme: fx.seme) }
             img = g.applyingFilter("CISRGBToneCurveToLinear").cropped(to: e)
         }
+        if o.evidenzia, let m { img = fondi(img, tinta(img, 0.22, 0.22, 0.22).cropped(to: e), m, e) }
         if r.timbroData && r.cornice != .bianco { img = timbro(img, dati.data) }
         if o.conCornice && r.cornice != .nessuna {
             // La foto si calcola prima di montarla: la cornice non deve dipendere da come Core Image semplifica la catena.
@@ -167,6 +178,45 @@ final class Pellicola {
         cos(abs(a)) + max(w / h, h / w) * sin(abs(a))
     }
 
+    // MARK: Soggetto e sfondo
+
+    /// Porta la maschera sulla foto già ruotata e ritagliata.
+    private func maschera(_ m: CIImage, _ originale: CGRect, _ g: Geometria, _ o: Opzioni, _ e: CGRect) -> CIImage {
+        let s = m.transformed(by: CGAffineTransform(translationX: -m.extent.minX, y: -m.extent.minY)
+            .concatenating(CGAffineTransform(scaleX: originale.width / m.extent.width, y: originale.height / m.extent.height)))
+            .clampedToExtent().cropped(to: CGRect(origin: .zero, size: originale.size))
+        return Self.geometria(s, g, ignoraRitaglio: o.ignoraRitaglio).clampedToExtent().cropped(to: e)
+    }
+
+    private func fondi(_ sopra: CIImage, _ sotto: CIImage, _ m: CIImage, _ e: CGRect) -> CIImage {
+        sopra.applyingFilter("CIBlendWithRedMask", parameters: [kCIInputBackgroundImageKey: sotto, kCIInputMaskImageKey: m]).cropped(to: e)
+    }
+
+    /// Sfocatura da obiettivo luminoso. Lo sfondo si sfoca senza il soggetto, altrimenti i suoi colori formerebbero un alone tutto attorno.
+    private func sfocaSfondo(_ img: CIImage, _ m: CIImage, _ q: Double, _ lungo: CGFloat) -> CIImage {
+        let e = img.extent
+        let raggio = lungo * 0.030 * CGFloat(q)
+        guard raggio > 0.5 else { return img }
+        // Uno sfondo molto sfocato non ha dettagli: si calcola in piccolo.
+        let k = min(1, 18 / raggio)
+        let scala = CGAffineTransform(scaleX: k, y: k)
+        let p = k < 1 ? img.transformed(by: scala, highQualityDownsample: true) : img
+        let pe = CGRect(x: 0, y: 0, width: (e.width * k).rounded(.down), height: (e.height * k).rounded(.down))
+        let mp = (k < 1 ? m.transformed(by: scala, highQualityDownsample: true) : m).clampedToExtent().cropped(to: pe)
+        let vuoto = CIImage(color: CIColor(red: 0, green: 0, blue: 0, alpha: 0)).cropped(to: pe)
+        let soloSfondo = vuoto.applyingFilter("CIBlendWithRedMask", parameters: [kCIInputBackgroundImageKey: p.clampedToExtent().cropped(to: pe), kCIInputMaskImageKey: mp]).cropped(to: pe)
+        let sfocato = soloSfondo.clampedToExtent()
+            .applyingFilter("CIBokehBlur", parameters: [kCIInputRadiusKey: raggio * k, "inputRingAmount": 0, "inputRingSize": 0.1, "inputSoftness": 0.6])
+            .cropped(to: pe)
+        // CIColorMatrix divide i colori per l'alfa: resta la media dei soli punti di sfondo.
+        let pieno = sfocato.applyingFilter("CIColorMatrix", parameters: [
+            "inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0),
+            "inputBiasVector": CIVector(x: 0, y: 0, z: 0, w: 1),
+        ]).cropped(to: pe)
+        let grande = pieno.clampedToExtent().transformed(by: CGAffineTransform(scaleX: e.width / pe.width, y: e.height / pe.height)).cropped(to: e)
+        return fondi(img, grande, m, e)
+    }
+
     // MARK: Colore
 
     private func coloreAttivo(_ r: Ricetta) -> Bool {
@@ -217,7 +267,7 @@ final class Pellicola {
         let d = crea()
         lucchetto.lock()
         cubi.append((chiave, d))
-        if cubi.count > 24 { cubi.removeFirst(cubi.count - 24) }
+        if cubi.count > 48 { cubi.removeFirst(cubi.count - 48) }
         lucchetto.unlock()
         return d
     }

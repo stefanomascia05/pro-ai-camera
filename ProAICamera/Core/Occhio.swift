@@ -47,7 +47,7 @@ enum Occhio {
         return r.results?.first?.overallScore
     }
 
-    private static func soloCPU(_ r: VNRequest) {
+    static func soloCPU(_ r: VNRequest) {
         if let stadi = try? r.supportedComputeStageDevices {
             for (stadio, dispositivi) in stadi {
                 if let cpu = dispositivi.first(where: { if case .cpu = $0 { return true } else { return false } }) {

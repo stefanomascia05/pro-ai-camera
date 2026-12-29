@@ -301,3 +301,61 @@ do {
     print("confronti riusciti:", trovate)
     salva(c.makeImage()!, "pose.jpg")
 }
+
+// 9. Soggetto e sfondo, giudice della raffica, LUT
+do {
+    var celle: [(String, CIImage)] = []
+    for f in ["gatto.jpg", "caffe.jpg", "palazzo.jpg"] {
+        let cg = carica(f), ci = CIImage(cgImage: cg)
+        let t0 = Date()
+        let vera = Soggetto.calcola(cg)
+        print("soggetto \(f): \(vera == nil ? "non trovato, uso l'ovale" : "trovato \(vera!.width)x\(vera!.height)")", String(format: "%.0f ms", Date().timeIntervalSince(t0) * 1000))
+        guard let g = vera ?? Soggetto.prova(cg.width, cg.height) else { continue }
+        let u = URL(fileURLWithPath: uscita + "/maschera-prova.png")
+        Soggetto.scrivi(g, u)
+        guard let m = Soggetto.leggi(u) else { print("ERRORE: la maschera non si rilegge"); continue }
+        try? FileManager.default.removeItem(at: u)
+        func prova(_ n: String, evidenzia: Bool = false, _ c: (inout Ricetta) -> Void) {
+            var r = Ricetta(); c(&r)
+            var o = Pellicola.Opzioni(); o.maschera = m; o.evidenzia = evidenzia
+            celle.append((n, motore.fissa(motore.rendi(ci, r, dati: dati, o))!))
+        }
+        prova("maschera \(f)", evidenzia: true) { _ in }
+        prova("sfocatura 0,3") { $0.zone.sfocatura = 0.3 }
+        prova("sfocatura 1") { $0.zone.sfocatura = 1 }
+        prova("sfondo -1,5 EV") { $0.zone.sfondo.luce = -1.5 }
+        prova("sfondo b/n, look ambra") { $0.look = "ambra"; $0.zone.sfondo.saturazione = -1 }
+        prova("soggetto +0,7, sfondo freddo") { $0.zone.soggetto.luce = 0.7; $0.zone.sfondo.temperatura = -0.6 }
+        prova("ruotata e ritagliata") { $0.zone.sfondo.saturazione = -1; $0.zone.sfocatura = 0.7; $0.geometria.quarti = 1; $0.geometria.specchio = true; $0.geometria.raddrizza = 6; $0.geometria.ritaglio = CGRect(x: 0.1, y: 0.15, width: 0.75, height: 0.7) }
+        prova("tutto con cornice") { $0.look = "litorale"; $0.effetti = Look.trova("litorale").effetti(da: Effetti()); $0.zone.sfocatura = 0.8; $0.zone.sfondo.luce = -0.5; $0.cornice = .bianco }
+    }
+    griglia(celle, colonne: 4, cella: CGSize(width: 460, height: 380), "soggetto.jpg")
+
+    // Tra uno scatto nitido e due sfocati deve vincere quello nitido.
+    let ci = CIImage(cgImage: carica("gatto.jpg"))
+    let serie = [3.0, 0.0, 1.5].map { s -> CGImage in
+        let i = s == 0 ? ci : ci.clampedToExtent().applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: s]).cropped(to: ci.extent)
+        return motore.contesto.createCGImage(i, from: ci.extent, format: .RGBA8, colorSpace: Pellicola.p3)!
+    }
+    let voti = serie.map(Giudice.valuta), g = Giudice.scegli(voti)
+    print("raffica:", voti.map { String(format: "%.2f", $0.nitidezza) }, "scelta", g.indice, g.motivo, g.indice == 1 ? "ok" : "ERRORE")
+
+    // LUT: neutra = identità; con un look = stesso risultato della foto.
+    func leggi(_ d: Data) -> [RGB] {
+        String(decoding: d, as: UTF8.self).split(separator: "\n").compactMap { r in
+            let n = r.split(separator: " ").compactMap { Float($0) }
+            return n.count == 3 && !r.hasPrefix("DOMAIN") ? RGB(n[0], n[1], n[2]) : nil
+        }
+    }
+    let t1 = Date()
+    let neutra = leggi(EsportaLUT.cubo(Ricetta(), nome: "Neutra"))
+    var peggio: Float = 0
+    for (i, v) in neutra.enumerated() { peggio = max(peggio, simd_reduce_max(simd_abs(v - RGB(Float(i % 33), Float(i / 33 % 33), Float(i / 1089)) / 32))) }
+    print("LUT neutra: righe \(neutra.count), scarto massimo \(peggio)", neutra.count == 35937 && peggio < 0.004 ? "ok" : "ERRORE")
+    var r = Ricetta(); r.look = "gallura"
+    let d = EsportaLUT.cubo(r, nome: "Gallura")
+    try? d.write(to: URL(fileURLWithPath: uscita + "/gallura.cube"))
+    let v = leggi(d), ig = 16 * 33 * 33 + 20 * 33 + 24
+    let atteso = EsportaLUT.applica(RGB(24, 20, 16) / 32, Sviluppo(colore: r.colore, look: Look.trova("gallura"), forza: 1), Base(r.colore, tetto: 1))
+    print("LUT gallura:", v[ig], "atteso", atteso, String(format: "%.0f ms per due", Date().timeIntervalSince(t1) * 1000), simd_distance(v[ig], atteso) < 0.0001 ? "ok" : "ERRORE")
+}
