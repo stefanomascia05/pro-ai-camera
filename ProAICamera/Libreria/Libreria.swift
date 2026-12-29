@@ -21,7 +21,6 @@ struct Libreria: View {
     @State private var perAlbum: Set<UUID> = []     // foto da mettere nell'album che sta per nascere
     @State private var chiedeNome = false
     @State private var chiedeEliminaAlbum = false
-    @State private var chiedeEliminaAlbum2 = false
     @State private var nome = ""
 
     var body: some View {
@@ -53,10 +52,7 @@ struct Libreria: View {
                 finisci()
             }
         } message: { Text("Originali e modifiche non si possono recuperare. Le copie già in Foto restano.") }
-        .confirmationDialog("Eliminare l'album?", isPresented: $chiedeEliminaAlbum, titleVisibility: .visible) {
-            Button("Elimina album", role: .destructive) { eliminaAlbum() }
-        } message: { Text("Le foto restano nella libreria.") }
-        .alert("Eliminare l'album?", isPresented: $chiedeEliminaAlbum2) {
+        .alert("Eliminare l'album?", isPresented: $chiedeEliminaAlbum) {
             Button("Elimina album", role: .destructive) { eliminaAlbum() }
             Button("Annulla", role: .cancel) {}
         } message: { Text("Le foto restano nella libreria.") }
@@ -219,12 +215,7 @@ struct Libreria: View {
                             nome = archivio.album.first { $0.id == album }?.nome ?? ""
                             chiedeNome = true
                         }
-                        Button("Elimina album", systemImage: "trash", role: .destructive) {
-                            #if targetEnvironment(simulator)
-                            if Prova.valore("variante") == "A" { chiedeEliminaAlbum = true; return }
-                            #endif
-                            chiedeEliminaAlbum2 = true
-                        }
+                        Button("Elimina album", systemImage: "trash", role: .destructive) { chiedeEliminaAlbum = true }
                     }
                 } else if vista == .tutte {
                     PhotosPicker(selection: $daImportare, maxSelectionCount: 30, matching: .images, preferredItemEncoding: .current) { Label("Importa da Foto", systemImage: "plus") }
