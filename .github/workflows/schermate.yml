@@ -71,8 +71,8 @@ jobs:
           ( while sleep 12; do P=$(pgrep -f "ProAICamera.app/ProAICamera" | head -1); [ -n "$P" ] || continue
               echo "== $(date +%H:%M:%S) cpu $(ps -o %cpu= -p "$P")" >> "$RUNNER_TEMP/out/campioni.txt"
               rm -f /tmp/campione.txt
-              sudo perl -e 'alarm 45; exec @ARGV' sample "$P" 1 5 -mayDie -file /tmp/campione.txt > /dev/null 2>&1
-              [ -f /tmp/campione.txt ] && awk '/Thread_/{n++} n==1' /tmp/campione.txt | head -110 >> "$RUNNER_TEMP/out/campioni.txt"
+              sudo perl -e 'alarm 45; exec @ARGV' sample "$P" 1 5 -mayDie -file /tmp/campione.txt > /dev/null 2>&1 || true
+              [ -f /tmp/campione.txt ] && awk '/Thread_/{n++} n==1' /tmp/campione.txt | head -110 >> "$RUNNER_TEMP/out/campioni.txt" || true
             done ) & SPIA=$!
           for giro in 1 2 3 4; do
             xcodebuild test-without-building -project ProAICamera.xcodeproj -scheme ProAICamera -destination "id=$DEV" -derivedDataPath build-sim \
