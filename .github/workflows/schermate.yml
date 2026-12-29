@@ -69,7 +69,10 @@ jobs:
           xcrun simctl terminate "$DEV" com.stefanomascia.proaicamera || true
           # Ogni tanto fotografa cosa sta facendo il thread principale: serve se lo schermo resta bloccato.
           ( while sleep 12; do P=$(pgrep -f "ProAICamera.app/ProAICamera" | head -1); [ -n "$P" ] || continue
-              sudo sample "$P" 1 -mayDie -file /tmp/campione.txt > /dev/null 2>&1 && { echo "== $(date +%H:%M:%S)"; awk '/Thread_/{n++} n==1' /tmp/campione.txt | head -70; } >> "$RUNNER_TEMP/out/campioni.txt"
+              echo "== $(date +%H:%M:%S) cpu $(ps -o %cpu= -p "$P")" >> "$RUNNER_TEMP/out/campioni.txt"
+              rm -f /tmp/campione.txt
+              sudo perl -e 'alarm 45; exec @ARGV' sample "$P" 1 5 -mayDie -file /tmp/campione.txt > /dev/null 2>&1
+              [ -f /tmp/campione.txt ] && awk '/Thread_/{n++} n==1' /tmp/campione.txt | head -110 >> "$RUNNER_TEMP/out/campioni.txt"
             done ) & SPIA=$!
           for giro in 1 2 3 4; do
             xcodebuild test-without-building -project ProAICamera.xcodeproj -scheme ProAICamera -destination "id=$DEV" -derivedDataPath build-sim \

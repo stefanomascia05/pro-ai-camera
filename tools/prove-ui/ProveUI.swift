@@ -253,6 +253,25 @@ final class ProveUI: XCTestCase {
         verifica(celle.count == tutte, "le foto ci sono ancora tutte: \(celle.count) di \(tutte)")
     }
 
+    /// Eliminazione di un album: B = avviso, A = riquadro di conferma.
+    func testEliminaAlbum() {
+        for v in ["B", "A"] {
+            apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-svuota", "YES", "-importa", ambiente["MISTE"]!, "-album", "Prova \(v)", "-variante", v, "-salvaInFoto", "NO"])
+            _ = app.buttons.matching(identifier: "foto").firstMatch.waitForExistence(timeout: 180); pausa(2)
+            tocca(bottone("Album"), "scheda Album"); pausa(2)
+            tocca(inizia("Album Prova \(v)"), "apri l'album"); pausa(3)
+            tocca(bottone("Altro"), "altro"); pausa(2); scatto("eli-\(v)-menu")
+            tocca(bottone("Elimina album"), "elimina album"); pausa(4); scatto("eli-\(v)-conferma")
+            let e = app.buttons.matching(NSPredicate(format: "label == 'Elimina album'")).firstMatch
+            verifica(e.waitForExistence(timeout: 20), "chiede conferma (\(v))")
+            if e.exists { tocca(e, "conferma") }
+            pausa(3); scatto("eli-\(v)-fine")
+            verifica(bottone("Tutte").waitForExistence(timeout: 20), "torna agli album (\(v))")
+            verifica(!inizia("Album Prova \(v)").exists, "l'album non c'è più (\(v))")
+            app.terminate()
+        }
+    }
+
     /// Soggetto e sfondo, LUT, stesse modifiche su più foto.
     func testSoggettoInsieme() {
         apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-svuota", "YES", "-importa", ambiente["MISTE"]!, "-salvaInFoto", "NO"])

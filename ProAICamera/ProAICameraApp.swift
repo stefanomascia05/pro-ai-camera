@@ -96,6 +96,7 @@ struct Radice: View {
                     await archivio.aggiungi(d, estensione: u.pathExtension, raw: raw, ricetta: r)
                 }
             }
+            if let n = Prova.valore("album") { archivio.metti(Set(archivio.foto.prefix(2).map(\.id)), in: archivio.creaAlbum(n).id) }
             libreria = true
         }
     }
