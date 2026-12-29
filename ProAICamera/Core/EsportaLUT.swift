@@ -15,7 +15,7 @@ enum EsportaLUT {
     }
 
     static func cubo(_ r: Ricetta, nome: String, lato n: Int = 33) -> Data {
-        let s = Sviluppo(colore: r.colore, look: Look.trova(r.look), forza: r.forzaLook), b = Base(r.colore, tetto: 1)
+        let s = Sviluppo(r), b = Base(r.colore, tetto: 1)
         let passo = 1 / Float(n - 1)
         // Un pezzo di testo per ogni livello di blu, calcolati in parallelo e poi uniti in ordine.
         let blocchi = Blocchi(n)

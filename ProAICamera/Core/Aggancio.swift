@@ -11,15 +11,19 @@ final class Aggancio {
     private let motore: OpaquePointer
     private let sessione: VTPixelTransferSession
     private var ridotto: CVPixelBuffer
-    private static let w = 240, h = 320
+    let w: Int, h: Int
+    /// Dal fotogramma di partenza a quello attuale, in pixel dell'immagine ridotta (origine in alto a sinistra).
+    private(set) var trasformazione = CGAffineTransform.identity
 
-    init?(fotogramma: CVPixelBuffer, riquadro: CGRect) {
+    init?(fotogramma: CVPixelBuffer, riquadro: CGRect, larghezza: Int = 240, altezza: Int = 320) {
+        w = larghezza
+        h = altezza
         var s: VTPixelTransferSession?
         VTPixelTransferSessionCreate(allocator: nil, pixelTransferSessionOut: &s)
         var b: CVPixelBuffer?
-        CVPixelBufferCreate(nil, Self.w, Self.h, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+        CVPixelBufferCreate(nil, larghezza, altezza, kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
                             [kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary] as CFDictionary, &b)
-        guard let s, let b, let m = ins_crea(Int32(Self.w), Int32(Self.h)) else { return nil }
+        guard let s, let b, let m = ins_crea(Int32(larghezza), Int32(altezza)) else { return nil }
         sessione = s
         ridotto = b
         motore = m
@@ -48,8 +52,9 @@ final class Aggancio {
         let q = conGrigi(fotogramma) { p, passo in t.withUnsafeMutableBufferPointer { ins_aggiorna(motore, p, passo, $0.baseAddress!) } } ?? 0
         guard q > 0, t.allSatisfy(\.isFinite) else { perso += 1; return false }
         perso = 0
-        let W = CGFloat(Self.w), H = CGFloat(Self.h)
+        let W = CGFloat(w), H = CGFloat(h)
         let a = CGFloat(t[0]), b = CGFloat(t[1])
+        trasformazione = CGAffineTransform(a: a, b: b, c: -b, d: a, tx: CGFloat(t[2]), ty: CGFloat(t[3]))
         let cx = inizio.midX * W, cy = inizio.midY * H
         let x = (a * cx - b * cy + CGFloat(t[2])) / W, y = (b * cx + a * cy + CGFloat(t[3])) / H
         let k = hypot(a, b)

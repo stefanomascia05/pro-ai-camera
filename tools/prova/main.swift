@@ -359,3 +359,61 @@ do {
     let atteso = EsportaLUT.applica(RGB(24, 20, 16) / 32, Sviluppo(colore: r.colore, look: Look.trova("gallura"), forza: 1), Base(r.colore, tetto: 1))
     print("LUT gallura:", v[ig], "atteso", atteso, String(format: "%.0f ms per due", Date().timeIntervalSince(t1) * 1000), simd_distance(v[ig], atteso) < 0.0001 ? "ok" : "ERRORE")
 }
+
+// 10. Lunga esposizione: mano che trema, acqua che scorre
+do {
+    let base = CIImage(cgImage: carica("palazzo.jpg"))
+    let W: CGFloat = 1080, H: CGFloat = 1440
+    let k = H / base.extent.height * 1.12
+    let grande = base.transformed(by: CGAffineTransform(scaleX: k, y: k)).transformed(by: CGAffineTransform(translationX: -(base.extent.width * k - W) * 0.30, y: -(base.extent.height * k - H) / 2))
+    func fotogramma(_ i: Int, mosso: Bool = true) -> CVPixelBuffer {
+        var b: CVPixelBuffer?
+        CVPixelBufferCreate(nil, Int(W), Int(H), kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary] as CFDictionary, &b)
+        let f = Double(i), dx = sin(f * 0.31) * 9 + sin(f * 0.11) * 14, dy = cos(f * 0.27) * 8 - 8 + sin(f * 0.07) * 10, a = sin(f * 0.13) * 0.006
+        let t = CGAffineTransform(translationX: -W / 2, y: -H / 2).concatenating(CGAffineTransform(rotationAngle: mosso && i > 0 ? a : 0)).concatenating(CGAffineTransform(translationX: W / 2 + (mosso && i > 0 ? dx : 0), y: H / 2 + (mosso && i > 0 ? dy : 0)))
+        // Strisce che scorrono sull'acqua e una luce che attraversa la scena.
+        let onde = CIFilter(name: "CIStripesGenerator", parameters: ["inputWidth": 24, "inputSharpness": 0.4, "inputCenter": CIVector(x: f * 11, y: 0), "inputColor0": CIColor(red: 0.85, green: 0.9, blue: 1, alpha: 0.6), "inputColor1": CIColor(red: 0.1, green: 0.2, blue: 0.3, alpha: 0.6)])!.outputImage!
+            .cropped(to: CGRect(x: W * 0.62, y: H * 0.36, width: W * 0.5, height: H * 0.12))
+        let luce = CIFilter(name: "CIRadialGradient", parameters: ["inputCenter": CIVector(x: 60 + f * 22, y: H * 0.86), "inputRadius0": 9, "inputRadius1": 16, "inputColor0": CIColor(red: 1, green: 0.85, blue: 0.5), "inputColor1": CIColor(red: 1, green: 0.85, blue: 0.5, alpha: 0)])!.outputImage!.cropped(to: CGRect(x: 0, y: H * 0.8, width: W, height: H * 0.12))
+        let scena = luce.composited(over: onde.composited(over: grande.clampedToExtent().applyingFilter("CIExposureAdjust", parameters: ["inputEV": -1.0]))).transformed(by: t)
+        motore.contesto.render(scena, to: b!, bounds: CGRect(x: 0, y: 0, width: W, height: H), colorSpace: Pellicola.p3)
+        return b!
+    }
+    var celle: [(String, CIImage)] = [("un fotogramma", CIImage(cvPixelBuffer: fotogramma(0)))]
+    func cg(_ i: CIImage) -> CGImage { motore.contesto.createCGImage(i, from: i.extent, format: .RGBA8, colorSpace: Pellicola.p3)! }
+    let zona = CGRect(x: 0.05, y: 0.15, width: 0.45, height: 0.6)
+    let uno = Giudice.nitidezza(cg(celle[0].1), zona)
+    for tipo in LungaPosa.Tipo.allCases {
+        guard let p = LungaPosa(fotogramma(0), tipo: tipo) else { print("ERRORE posa: non parte"); continue }
+        let t0 = Date()
+        var esiti: [String: Int] = [:]
+        for i in 1..<45 { esiti["\(p.aggiungi(fotogramma(i)))", default: 0] += 1 }
+        let ms = Date().timeIntervalSince(t0) * 1000 / 44
+        let finale = p.foto(.up, durata: 1.5).flatMap { CIImage(data: $0) }
+        guard let finale else { print("ERRORE posa: niente file"); continue }
+        let n = Giudice.nitidezza(cg(finale), zona)
+        print("posa \(tipo.rawValue): \(esiti)", String(format: "nitidezza della parte ferma %.2f contro %.2f di un fotogramma, %.0f ms a fotogramma", n, uno, ms), finale.extent, n > uno * 0.8 ? "ok" : "ERRORE")
+        celle.append(("posa \(tipo.nome)", finale))
+    }
+    var somma: CIImage?
+    for i in 0..<12 { let f = CIImage(cvPixelBuffer: fotogramma(i * 3)); somma = somma.map { $0.applyingFilter("CIDissolveTransition", parameters: [kCIInputTargetImageKey: f, kCIInputTimeKey: 1 / Double(i + 1)]) } ?? f }
+    celle.append(("senza allineamento", somma!))
+    griglia(celle, colonne: 4, cella: CGSize(width: 480, height: 660), "posa.jpg")
+}
+
+// 11. Copia dello stile: il riferimento è una foto con un look noto, il risultato va su una foto diversa
+do {
+    var celle: [(String, CIImage)] = []
+    for (rif, look, su) in [("palazzo.jpg", "ambra", "gatto.jpg"), ("caffe.jpg", "carbone", "palazzo.jpg"), ("razzo.jpg", "", "palazzo.jpg"), ("palazzo.jpg", "litorale", "caffe.jpg"), ("caffe.jpg", "", "gatto.jpg"), ("gatto.jpg", "gallura", "razzo.jpg")] {
+        var r = Ricetta(); r.look = look.isEmpty ? "originale" : look
+        let a = motore.fissa(motore.rendi(CIImage(cgImage: carica(rif)), r, dati: dati))!
+        let foto = carica(su), t0 = Date()
+        guard let c = CopiaStile.colore(da: motore.contesto.createCGImage(a, from: a.extent, format: .RGBA8, colorSpace: Pellicola.p3)!, per: foto) else { print("ERRORE stile"); continue }
+        print("stile da \(rif) \(look): saturazione", c.saturazione, "ombre", c.ruotaOmbre.forza, "medi", c.ruotaMedi.forza, "luci", c.ruotaLuci.forza, "curva", c.curve.luce.map { String(format: "%.2f:%.2f", $0.x, $0.y) }.joined(separator: " "), String(format: "%.0f ms", Date().timeIntervalSince(t0) * 1000))
+        var q = Ricetta(); q.look = Ricetta.copiato; q.stile = c
+        celle.append(("riferimento \(rif) \(look)", a))
+        celle.append(("originale", CIImage(cgImage: foto)))
+        celle.append(("stile copiato", motore.fissa(motore.rendi(CIImage(cgImage: foto), q, dati: dati))!))
+    }
+    griglia(celle, colonne: 6, cella: CGSize(width: 380, height: 300), "stile.jpg")
+}

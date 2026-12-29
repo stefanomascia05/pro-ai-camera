@@ -252,8 +252,9 @@ final class Pellicola {
         h.combine(r.colore)
         h.combine(r.look)
         h.combine(r.forzaLook)
+        if r.look == Ricetta.copiato { h.combine(r.stile) }
         h.combine(o.lato)
-        let dati = cubo(h.finalize()) { Sviluppo(colore: r.colore, look: Look.trova(r.look), forza: r.forzaLook).cubo(o.lato) }
+        let dati = cubo(h.finalize()) { Sviluppo(r).cubo(o.lato) }
         return img.applyingFilter("CIColorCube", parameters: ["inputCubeDimension": o.lato, "inputCubeData": dati]).cropped(to: img.extent)
     }
 

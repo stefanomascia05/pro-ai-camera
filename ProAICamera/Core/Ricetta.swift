@@ -165,8 +165,11 @@ extension Colore {
 }
 
 struct Ricetta: Codable, Hashable {
+    static let copiato = "copiato"
     var look: String = "originale"
     var forzaLook: Float = 1
+    /// Stile ricavato da una foto di riferimento: vale quando `look` è "copiato".
+    var stile: Colore?
     var colore = Colore()
     var effetti = Effetti()
     var geometria = Geometria()

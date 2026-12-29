@@ -398,17 +398,23 @@ struct Emulsione {
 struct Sviluppo {
     let utente: Stadio
     let film: Emulsione?
+    let stile: Stadio?
     let forza: Float
 
-    init(colore: Colore, look: Look, forza: Float) {
+    init(colore: Colore, look: Look, forza: Float, stile: Colore? = nil) {
         utente = Stadio(colore)
         film = forza > 0 ? look.film.map(Emulsione.init) : nil
+        self.stile = forza > 0 ? stile.map(Stadio.init) : nil
         self.forza = forza
+    }
+    init(_ r: Ricetta) {
+        self.init(colore: r.colore, look: Look.trova(r.look), forza: r.forzaLook, stile: r.look == Ricetta.copiato ? r.stile : nil)
     }
 
     func applica(_ ingresso: RGB) -> RGB {
         var x = ingresso
         if let film { x += (film.applica(x) - x) * forza }
+        if let stile { x += (stile.resto(x) - x) * forza }
         return utente.resto(x)
     }
 
