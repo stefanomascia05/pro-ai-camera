@@ -5,7 +5,7 @@ import CoreImage
 struct SceltaRaffica: View {
     @Environment(Fotocamera.self) private var cam
     var raffica: Raffica
-    @State private var mostrata: UUID?
+    @State private var mostrata: UUID
     @State private var scelte: Set<UUID>
     @State private var piccole: [UUID: CGImage] = [:]
     @State private var chiedeScarto = false
@@ -19,18 +19,12 @@ struct SceltaRaffica: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 12) {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 0) {
-                        ForEach(raffica.scatti) { s in
-                            Pagina(scatto: s, look: cam.look?.ricetta, scelta: scelte.contains(s.id)) { cambia(s.id) }
-                                .containerRelativeFrame(.horizontal)
-                                .id(s.id)
-                        }
+                TabView(selection: $mostrata) {
+                    ForEach(raffica.scatti) { s in
+                        Pagina(scatto: s, look: cam.look?.ricetta, scelta: scelte.contains(s.id)) { cambia(s.id) }.tag(s.id)
                     }
-                    .scrollTargetLayout()
                 }
-                .scrollTargetBehavior(.paging)
-                .scrollPosition(id: $mostrata)
+                .tabViewStyle(.page(indexDisplayMode: .never))
                 nota.frame(height: 24)
                 striscia
             }
@@ -50,9 +44,8 @@ struct SceltaRaffica: View {
         }
         .preferredColorScheme(.dark)
         .task {
-            for s in raffica.scatti {
-                piccole[s.id] = await Task.detached(priority: .userInitiated) { Anteprime.piccola(s.dati, lato: 220) }.value
-            }
+            let look = cam.look?.perMirino
+            for s in raffica.scatti { piccole[s.id] = await Pagina.apri(s.dati, look, lato: 220) }
         }
     }
 
@@ -97,9 +90,10 @@ struct SceltaRaffica: View {
                 }
                 .padding(.horizontal, 16)
             }
+            .defaultScrollAnchor(.center, for: .alignment)
             .frame(height: 60)
             .onAppear { sv.scrollTo(raffica.migliore, anchor: .center) }
-            .onChange(of: mostrata) { _, m in if let m { withAnimation { sv.scrollTo(m, anchor: .center) } } }
+            .onChange(of: mostrata) { _, m in withAnimation { sv.scrollTo(m, anchor: .center) } }
         }
     }
 }
@@ -128,13 +122,16 @@ private struct Pagina: View {
         .accessibilityLabel("Scatto in grande")
         .accessibilityHint("Tocca per tenerlo o toglierlo")
         .accessibilityAction { azione() }
-        .task {
-            let d = scatto.dati, r = look
-            immagine = await Task.detached(priority: .userInitiated) { () -> CGImage? in
-                guard let c = Anteprime.piccola(d, lato: 1500), let r else { return Anteprime.piccola(d, lato: 1500) }
-                let i = Pellicola.condivisa.rendi(CIImage(cgImage: c), r, dati: DatiScatto())
-                return Pellicola.condivisa.contesto.createCGImage(i, from: i.extent, format: .RGBA8, colorSpace: Pellicola.p3)
-            }.value
-        }
+        .task { immagine = await Self.apri(scatto.dati, look, lato: 1500) }
+        .onDisappear { immagine = nil }     // trenta foto grandi insieme peserebbero troppo
+    }
+
+    static func apri(_ d: Data, _ r: Ricetta?, lato: CGFloat) async -> CGImage? {
+        await Task.detached(priority: .userInitiated) { () -> CGImage? in
+            guard let c = Anteprime.piccola(d, lato: lato) else { return nil }
+            guard let r else { return c }
+            let i = Pellicola.condivisa.rendi(CIImage(cgImage: c), r, dati: DatiScatto())
+            return Pellicola.condivisa.contesto.createCGImage(i, from: i.extent, format: .RGBA8, colorSpace: Pellicola.p3)
+        }.value
     }
 }

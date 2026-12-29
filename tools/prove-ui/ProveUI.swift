@@ -42,6 +42,8 @@ final class ProveUI: XCTestCase {
         }
         // Si tocca il punto sullo schermo, come un dito.
         var r = e.frame
+        for _ in 0..<10 where r.isInfinite || r.isNull || r.isEmpty { pausa(0.5); r = e.frame }
+        if r.isInfinite || r.isNull { r = CGRect(x: 0, y: 0, width: 2, height: 2) }
         for _ in 0..<10 {       // menu e pannelli arrivano con un'animazione: si tocca quando sono fermi
             pausa(0.35)
             let n = e.exists ? e.frame : r
@@ -139,7 +141,7 @@ final class ProveUI: XCTestCase {
 
     /// La prima fila deve stare sotto la barra, sia all'avvio sia aprendo la libreria a mano.
     func testLibreria() {
-        apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-importa", ambiente["MISTE"]!, "-salvaInFoto", "NO"])
+        apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-svuota", "YES", "-importa", ambiente["MISTE"]!, "-salvaInFoto", "NO"])
         let f = app.buttons.matching(identifier: "foto")
         _ = f.firstMatch.waitForExistence(timeout: 120)
         for _ in 0..<30 where f.count < 4 { pausa(1) }
@@ -174,6 +176,7 @@ final class ProveUI: XCTestCase {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: r.midX, dy: r.midY)).press(forDuration: 3)
         let tieni = bottone("Tieni 1 foto")
         verifica(tieni.waitForExistence(timeout: 90), "la raffica propone la migliore"); pausa(4); scatto("raffica")
+        verifica(bottone("Scatto in grande").isSelected, "si apre sullo scatto migliore")
         tocca(bottone("Scatto 1"), "primo scatto"); pausa(2); tocca(bottone("Scatto in grande"), "aggiungilo"); pausa(1.5); scatto("raffica-due")
         let n = inizia("Tieni")
         diario("pulsante: \(n.label)")
@@ -189,7 +192,7 @@ final class ProveUI: XCTestCase {
 
     /// Soggetto e sfondo, LUT, stesse modifiche su più foto.
     func testSoggettoInsieme() {
-        apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-importa", ambiente["MISTE"]!, "-salvaInFoto", "NO"])
+        apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-svuota", "YES", "-importa", ambiente["MISTE"]!, "-salvaInFoto", "NO"])
         let celle = app.buttons.matching(identifier: "foto")
         _ = celle.firstMatch.waitForExistence(timeout: 180)
         for _ in 0..<40 where celle.count < 5 { pausa(1) }
@@ -222,7 +225,7 @@ final class ProveUI: XCTestCase {
 
     /// RAW: passaggio alla versione dell'iPhone e ritorno, salvataggio in Foto, foglio di condivisione.
     func testSalvataggio() {
-        apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-importa", ambiente["MISTE"]!, "-salvaInFoto", "NO"])
+        apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-svuota", "YES", "-importa", ambiente["MISTE"]!, "-salvaInFoto", "NO"])
         let celle = app.buttons.matching(identifier: "foto")
         _ = celle.firstMatch.waitForExistence(timeout: 180)
         for _ in 0..<40 where celle.count < 5 { pausa(1) }
@@ -240,7 +243,7 @@ final class ProveUI: XCTestCase {
     }
 
     func testEditor() {
-        apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-importa", ambiente["MISTE"]!, "-salvaInFoto", "NO"])
+        apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-svuota", "YES", "-importa", ambiente["MISTE"]!, "-salvaInFoto", "NO"])
         let celle = app.buttons.matching(identifier: "foto")
         verifica(celle.firstMatch.waitForExistence(timeout: 180), "la libreria si apre")
         for _ in 0..<40 where celle.count < 5 { pausa(1) }

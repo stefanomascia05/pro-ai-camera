@@ -81,6 +81,7 @@ struct Radice: View {
     #if targetEnvironment(simulator)
     private func prove() {
         guard let c = Prova.valore("importa") else { return }
+        if Prova.valore("svuota") != nil { archivio.elimina(Set(archivio.foto.map(\.id))) }
         Task {
             if archivio.foto.isEmpty {
                 for (i, u) in ((try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: c), includingPropertiesForKeys: nil)) ?? []).sorted(by: { $0.path < $1.path }).enumerated() {
