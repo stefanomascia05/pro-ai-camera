@@ -308,12 +308,12 @@ do {
     for f in ["gatto.jpg", "caffe.jpg", "palazzo.jpg"] {
         let cg = carica(f), ci = CIImage(cgImage: cg)
         let t0 = Date()
-        let vera = Soggetto.calcola(cg)
+        let vera = Separatore.calcola(cg)
         print("soggetto \(f): \(vera == nil ? "non trovato, uso l'ovale" : "trovato \(vera!.width)x\(vera!.height)")", String(format: "%.0f ms", Date().timeIntervalSince(t0) * 1000))
-        guard let g = vera ?? Soggetto.prova(cg.width, cg.height) else { continue }
+        guard let g = vera ?? Separatore.prova(cg.width, cg.height) else { continue }
         let u = URL(fileURLWithPath: uscita + "/maschera-prova.png")
-        Soggetto.scrivi(g, u)
-        guard let m = Soggetto.leggi(u) else { print("ERRORE: la maschera non si rilegge"); continue }
+        Separatore.scrivi(g, u)
+        guard let m = Separatore.leggi(u) else { print("ERRORE: la maschera non si rilegge"); continue }
         try? FileManager.default.removeItem(at: u)
         func prova(_ n: String, evidenzia: Bool = false, _ c: (inout Ricetta) -> Void) {
             var r = Ricetta(); c(&r)

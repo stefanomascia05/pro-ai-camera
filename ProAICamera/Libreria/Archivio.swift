@@ -131,7 +131,7 @@ final class Archivio {
         guard let s = Sorgente.apri(f, latoMax: 900) else { return }
         var o = Pellicola.Opzioni()
         o.tetto = s.tetto
-        if f.ricetta.zone.attive { o.maschera = Soggetto.maschera(f, s) }
+        if f.ricetta.zone.attive { o.maschera = Separatore.maschera(f, s) }
         let img = Pellicola.condivisa.rendi(s.immagine, f.ricetta, dati: f.dati, o)
         let k = min(1, 640 / max(img.extent.width, img.extent.height))
         let p = img.transformed(by: CGAffineTransform(scaleX: k, y: k))
@@ -141,7 +141,7 @@ final class Archivio {
     }
 }
 
-extension Soggetto {
+extension Separatore {
     /// La maschera della foto: letta se c'è già, altrimenti calcolata e salvata. RAW e versione dell'iPhone hanno
     /// geometrie leggermente diverse, quindi ognuno ha la sua.
     static func maschera(_ f: Foto, _ s: SorgenteAperta) -> CIImage? {
@@ -270,7 +270,7 @@ enum Esportazione {
             var o = Pellicola.Opzioni()
             o.tetto = s.tetto
             o.lato = 64
-            if f.ricetta.zone.attive { o.maschera = Soggetto.maschera(f, s) }
+            if f.ricetta.zone.attive { o.maschera = Separatore.maschera(f, s) }
             let img = Pellicola.condivisa.rendi(s.immagine, f.ricetta, dati: f.dati, o)
             let jpeg = UserDefaults.standard.bool(forKey: "esportaJPEG")
             let formato = DateFormatter()

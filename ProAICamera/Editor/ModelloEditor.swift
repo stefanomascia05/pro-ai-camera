@@ -88,7 +88,7 @@ final class ModelloEditor {
         guard statoSoggetto == .daCercare, let s = sorgente else { return }
         statoSoggetto = .cerco
         let f = foto
-        let m = await Task.detached(priority: .userInitiated) { Soggetto.maschera(f, s) }.value
+        let m = await Task.detached(priority: .userInitiated) { Separatore.maschera(f, s) }.value
         guard sorgente?.daRaw == s.daRaw else { statoSoggetto = .daCercare; return await cercaSoggetto(mostra: mostra) }
         maschera = m
         statoSoggetto = m == nil ? .assente : .trovato

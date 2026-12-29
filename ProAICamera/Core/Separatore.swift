@@ -7,7 +7,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 /// Separa il soggetto dallo sfondo con Vision, tutto sul telefono. La maschera è in grigi: bianco = soggetto.
-enum Soggetto {
+enum Separatore {
     /// `immagine` dev'essere dritta. Nil se non c'è un soggetto riconoscibile.
     static func calcola(_ immagine: CGImage) -> CGImage? {
         let h = VNImageRequestHandler(cgImage: immagine)

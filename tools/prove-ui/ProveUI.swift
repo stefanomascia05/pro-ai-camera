@@ -156,6 +156,70 @@ final class ProveUI: XCTestCase {
         verifica(f.count == prima - 1, "la foto è sparita: \(prima) → \(f.count)")
     }
 
+    /// Look nel mirino e raffica: gli scatti prendono il look e la migliore si salva.
+    func testLookRaffica() {
+        apri(["-foto", ambiente["FOTO"]! + "/gatto.jpg", "-salvaInFoto", "NO"])
+        verifica(bottone("Scatta").waitForExistence(timeout: 60), "la fotocamera si apre"); pausa(2)
+        tocca(bottone("Le tue foto"), "libreria"); pausa(2)
+        let foto = app.buttons.matching(identifier: "foto"), prima = foto.count
+        tocca(bottone("Torna alla fotocamera"), "torna"); pausa(2)
+        tocca(bottone("Look dal vivo"), "look dal vivo"); pausa(5); scatto("vivo-striscia")
+        tocca(bottone("Ambra"), "Ambra"); pausa(3); scatto("vivo-ambra")
+        app.swipeLeftSu(bottone("Ambra")); pausa(1)
+        tocca(bottone("Look dal vivo"), "chiudi la striscia"); pausa(1); scatto("vivo-chiusa")
+        verifica((bottone("Look dal vivo").value as? String) == "Ambra", "il look resta scelto")
+        tocca(bottone("Scatta"), "scatta col look"); pausa(4)
+        // Dito fermo sul pulsante: raffica.
+        let r = bottone("Scatta").frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: r.midX, dy: r.midY)).press(forDuration: 3)
+        let tieni = bottone("Tieni 1 foto")
+        verifica(tieni.waitForExistence(timeout: 90), "la raffica propone la migliore"); pausa(4); scatto("raffica")
+        tocca(bottone("Scatto 1"), "primo scatto"); pausa(2); tocca(bottone("Scatto in grande"), "aggiungilo"); pausa(1.5); scatto("raffica-due")
+        let n = inizia("Tieni")
+        diario("pulsante: \(n.label)")
+        tocca(n, "tieni"); pausa(6)
+        let attese = n.exists ? 0 : 1
+        diario("chiusa: \(attese)")
+        tocca(bottone("Le tue foto"), "libreria"); pausa(4); scatto("raffica-libreria")
+        diario("foto prima \(prima), dopo \(foto.count)")
+        verifica(foto.count >= prima + 2, "scatto e raffica sono in libreria")
+        tocca(foto.firstMatch, "apri lo scatto"); pausa(6); scatto("Editor-scatto-con-look")
+        verifica(bottone("Ambra").waitForExistence(timeout: 30) && bottone("Ambra").isSelected, "lo scatto ha il look del mirino")
+    }
+
+    /// Soggetto e sfondo, LUT, stesse modifiche su più foto.
+    func testSoggettoInsieme() {
+        apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-importa", ambiente["MISTE"]!, "-salvaInFoto", "NO"])
+        let celle = app.buttons.matching(identifier: "foto")
+        _ = celle.firstMatch.waitForExistence(timeout: 180)
+        for _ in 0..<40 where celle.count < 5 { pausa(1) }
+        tocca(celle.element(boundBy: 3), "apri il gatto"); pausa(4)
+        tocca(bottone("Soggetto"), "scheda soggetto")
+        verifica(bottone("Sfocatura").waitForExistence(timeout: 120), "trova il soggetto"); scatto("sog-trovato"); pausa(4)
+        gira(-160); pausa(3); scatto("sog-sfocatura")
+        tocca(bottone("Saturazione"), "saturazione dello sfondo"); gira(160); pausa(3); scatto("sog-sfondo-bn")
+        tocca(app.segmentedControls.buttons["Soggetto"].firstMatch, "parte del soggetto"); pausa(1); gira(-60); pausa(3); scatto("sog-soggetto")
+        tocca(bottone("Altro"), "altro"); pausa(1); scatto("sog-menu"); tocca(bottone("Esporta look come LUT"), "LUT")
+        verifica(app.otherElements["ActivityListView"].waitForExistence(timeout: 120), "si apre il foglio con la LUT"); pausa(2); scatto("sog-lut")
+        app.swipeDown(velocity: .fast); pausa(2)
+        if !bottone("Salva e chiudi").isHittable { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap(); pausa(2) }
+        tocca(bottone("Salva e chiudi"), "salva e chiudi"); pausa(6); scatto("sog-libreria")
+        // Le modifiche restano dopo la riapertura
+        tocca(celle.element(boundBy: 3), "riapri"); pausa(8); tocca(bottone("Soggetto"), "scheda soggetto")
+        verifica(bottone("Sfocatura").waitForExistence(timeout: 60), "ritrova il soggetto"); pausa(3)
+        diario("sfocatura salvata: \(bottone("Sfocatura").value ?? "?")"); scatto("sog-riaperta")
+        tocca(bottone("Chiudi"), "chiudi"); pausa(3)
+        // Insieme
+        tocca(bottone("Seleziona"), "seleziona"); tocca(celle.element(boundBy: 1), "foto 2"); tocca(celle.element(boundBy: 2), "foto 3"); tocca(celle.element(boundBy: 4), "foto 5"); pausa(1); scatto("ins-scelte")
+        tocca(bottone("Modifica insieme"), "modifica insieme"); pausa(6)
+        verifica(app.staticTexts["Vale per 3 foto"].waitForExistence(timeout: 30), "dice per quante foto vale")
+        tocca(inizia("Asfalto"), "look Asfalto"); pausa(3); scatto("ins-editor")
+        tocca(bottone("Applica a tutte"), "applica a tutte"); pausa(2); scatto("ins-conferma")
+        tocca(bottone("Applica a 3 foto"), "conferma"); pausa(25); scatto("ins-libreria")
+        tocca(celle.element(boundBy: 4), "apri la foto 5"); pausa(6)
+        verifica(bottone("Asfalto").waitForExistence(timeout: 30) && bottone("Asfalto").isSelected, "anche l'ultima foto ha il look"); scatto("ins-ultima")
+    }
+
     /// RAW: passaggio alla versione dell'iPhone e ritorno, salvataggio in Foto, foglio di condivisione.
     func testSalvataggio() {
         apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-importa", ambiente["MISTE"]!, "-salvaInFoto", "NO"])
@@ -233,4 +297,8 @@ final class ProveUI: XCTestCase {
         verifica(celle.count == 3, "dopo l'eliminazione restano \(celle.count) foto")
         scatto("libreria-dopo")
     }
+}
+
+private extension XCUIApplication {
+    func swipeLeftSu(_ e: XCUIElement) { if e.exists { e.swipeLeft() } }
 }
