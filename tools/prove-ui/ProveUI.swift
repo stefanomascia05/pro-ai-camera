@@ -41,7 +41,13 @@ final class ProveUI: XCTestCase {
             return false
         }
         // Si tocca il punto sullo schermo, come un dito.
-        let r = e.frame
+        var r = e.frame
+        for _ in 0..<10 {       // menu e pannelli arrivano con un'animazione: si tocca quando sono fermi
+            pausa(0.35)
+            let n = e.exists ? e.frame : r
+            if n == r { break }
+            r = n
+        }
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: r.midX, dy: r.midY)).tap()
         diario("ok \(nome)")
         return true
@@ -66,13 +72,16 @@ final class ProveUI: XCTestCase {
         apri(["-foto", foto, "-salvaInFoto", "NO"])
         verifica(bottone("Scatta").waitForExistence(timeout: 60), "la fotocamera si apre")
         pausa(3)
+        tocca(bottone("Le tue foto"), "libreria"); pausa(2)
+        let prima = app.buttons.matching(identifier: "foto").count
+        tocca(bottone("Torna alla fotocamera"), "torna"); pausa(2)
         scatto("foto")
 
         tocca(bottone("Flash"), "flash"); tocca(bottone("Flash"), "flash"); scatto("flash"); tocca(bottone("Flash"), "flash")
         tocca(bottone("Zoom 2"), "zoom 2"); pausa(2); scatto("zoom"); tocca(bottone("Zoom 1"), "zoom 1")
         tocca(bottone("Macro automatica"), "macro"); scatto("macro"); tocca(bottone("Macro automatica"), "macro")
 
-        tocca(bottone("Autoscatto"), "autoscatto"); pausa(1); scatto("menu"); tocca(bottone("3 secondi"), "3 secondi")
+        tocca(bottone("Autoscatto"), "autoscatto"); pausa(1); scatto("menu"); tocca(bottone("3 secondi"), "3 secondi"); pausa(0.5)
         tocca(bottone("Scatta"), "scatta con autoscatto"); pausa(1); scatto("conto"); pausa(5)
         tocca(bottone("Autoscatto"), "autoscatto"); tocca(bottone("Spento"), "spento")
 
@@ -108,7 +117,8 @@ final class ProveUI: XCTestCase {
 
         tocca(bottone("Scatta"), "scatta"); pausa(4)
         tocca(bottone("Le tue foto"), "libreria"); pausa(3); scatto("libreria")
-        verifica(app.buttons.matching(identifier: "foto").count >= 2, "gli scatti sono in libreria: \(app.buttons.matching(identifier: "foto").count)")
+        let quante = app.buttons.matching(identifier: "foto").count
+        verifica(quante == prima + 2, "gli scatti sono in libreria: \(prima) → \(quante)")
         tocca(bottone("Torna alla fotocamera"), "torna"); pausa(2)
         verifica(bottone("Scatta").isHittable, "si torna alla fotocamera")
     }
@@ -117,9 +127,14 @@ final class ProveUI: XCTestCase {
         apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-salvaInFoto", "NO", "-prova", "allinea", "-scattoAutomatico", "YES"])
         verifica(bottone("Togli il riquadro").waitForExistence(timeout: 180), "propone un'inquadratura")
         for i in 1...4 { scatto("allinea\(i)"); pausa(2.5) }
-        pausa(8)
-        tocca(bottone("Le tue foto"), "libreria"); pausa(2)
-        verifica(app.buttons.matching(identifier: "foto").count >= 1, "da allineato scatta da solo")
+        let foto = app.buttons.matching(identifier: "foto")
+        for _ in 0..<6 {
+            pausa(12)
+            tocca(bottone("Le tue foto"), "libreria"); pausa(2)
+            if foto.count >= 1 { break }
+            tocca(bottone("Torna alla fotocamera"), "torna")
+        }
+        verifica(foto.count >= 1, "da allineato scatta da solo")
     }
 
     /// La prima fila deve stare sotto la barra, sia all'avvio sia aprendo la libreria a mano.
