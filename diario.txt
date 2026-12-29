@@ -1,0 +1,85 @@
+Test Case '-[ProveUI.ProveUI testStileAlbum]' started.
+ok apri il palazzo
+ok Originale
+ok da una foto
+ok lo stile è applicato
+ok altro
+ok preferita dall'editor
+ok salva e chiudi
+ok scheda Preferite
+ok una preferita: 1
+ok scheda Album
+ok scheda Tutte
+ok seleziona
+ok foto 1
+ok foto 2
+ok menu album
+ok nuovo album
+ok campo del nome
+INTOPPO riga 0: Failed to get matching snapshot: Timed out while evaluating UI query.
+MANCA crea
+INTOPPO riga 40: failed - Manca: crea
+MANCA scheda Album
+INTOPPO riga 40: failed - Manca: scheda Album
+MANCA apri l'album
+INTOPPO riga 40: failed - Manca: apri l'album
+ERRORE due foto nell'album: 5
+INTOPPO riga 69: XCTAssertTrue failed - due foto nell'album: 5
+MANCA seleziona
+INTOPPO riga 40: failed - Manca: seleziona
+ok foto 1
+ok menu album
+MANCA togli
+INTOPPO riga 40: failed - Manca: togli
+ERRORE ne resta una: 5
+INTOPPO riga 69: XCTAssertTrue failed - ne resta una: 5
+MANCA altro
+INTOPPO riga 40: failed - Manca: altro
+MANCA elimina album
+INTOPPO riga 40: failed - Manca: elimina album
+MANCA scheda Tutte
+INTOPPO riga 40: failed - Manca: scheda Tutte
+ok le foto ci sono ancora tutte: 5 di 5
+FINE con 11 intoppi
+Test Case '-[ProveUI.ProveUI testStileAlbum]' passed (1047.138 seconds).
+** TEST EXECUTE SUCCEEDED **
+    t =  1035.92s         Capturing element debug description
+    t =  1036.11s     Checking `Expect predicate `existsNoRetry == 1` for object "Tutte" Button`
+    t =  1036.12s         Checking existence of `"Tutte" Button`
+    t =  1037.09s         Capturing element debug description
+    t =  1037.16s     Checking `Expect predicate `existsNoRetry == 1` for object "Tutte" Button`
+    t =  1037.16s         Checking existence of `"Tutte" Button`
+    t =  1038.04s         Capturing element debug description
+    t =  1038.12s     Checking `Expect predicate `existsNoRetry == 1` for object "Tutte" Button`
+    t =  1038.12s         Checking existence of `"Tutte" Button`
+    t =  1039.16s         Capturing element debug description
+    t =  1040.11s     Checking `Expect predicate `existsNoRetry == 1` for object "Tutte" Button`
+    t =  1040.12s         Checking existence of `"Tutte" Button`
+    t =  1040.39s         Capturing element debug description
+    t =  1040.39s     Checking existence of `"Tutte" Button`
+    t =  1042.16s Collecting debug information to assist test failure triage
+    t =  1042.17s     Requesting snapshot of accessibility hierarchy for app with pid 31971
+DIARIO: MANCA scheda Tutte
+DIARIO: INTOPPO riga 40: failed - Manca: scheda Tutte
+    t =  1044.61s Get number of matches for: Elements matching predicate '"foto" IN identifiers'
+    t =  1044.85s Get number of matches for: Elements matching predicate '"foto" IN identifiers'
+DIARIO: ok le foto ci sono ancora tutte: 5 di 5
+    t =  1045.17s Tear Down
+DIARIO: FINE con 11 intoppi
+Test Case '-[ProveUI.ProveUI testStileAlbum]' passed (1047.138 seconds).
+Test Suite 'ProveUI' passed at 2026-12-29 06:01:27.004.
+	 Executed 1 test, with 0 failures (0 unexpected) in 1047.138 (1047.144) seconds
+Test Suite 'ProveUI.xctest' passed at 2026-12-29 06:01:27.006.
+	 Executed 1 test, with 0 failures (0 unexpected) in 1047.138 (1047.147) seconds
+Test Suite 'Selected tests' passed at 2026-12-29 06:01:27.008.
+	 Executed 1 test, with 0 failures (0 unexpected) in 1047.138 (1047.150) seconds
+2026-12-29 06:01:31.305 xcodebuild[29179:84464] [MT] IDETestOperationsObserverDebug: 1154.120 elapsed -- Testing started completed.
+2026-12-29 06:01:31.305 xcodebuild[29179:84464] [MT] IDETestOperationsObserverDebug: 0.001 sec, +0.001 sec -- start
+2026-12-29 06:01:31.305 xcodebuild[29179:84464] [MT] IDETestOperationsObserverDebug: 1154.120 sec, +1154.119 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/pro-ai-camera/pro-ai-camera/build-sim/Logs/Test/Test-ProAICamera-2026.12.29_05-42-10-+0000.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
