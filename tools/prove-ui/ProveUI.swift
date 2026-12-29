@@ -234,7 +234,9 @@ final class ProveUI: XCTestCase {
         tocca(bottone("Seleziona"), "seleziona"); tocca(celle.element(boundBy: 0), "foto 1"); tocca(celle.element(boundBy: 1), "foto 2"); pausa(1); scatto("alb-scelte")
         tocca(bottone("Aggiungi ad album"), "menu album"); pausa(1.5); scatto("alb-menu")
         tocca(bottone("Nuovo album"), "nuovo album"); pausa(1.5)
-        app.textFields.firstMatch.typeText("Barcellona"); pausa(0.5); scatto("alb-nome")
+        let campo = app.textFields.firstMatch
+        tocca(campo, "campo del nome"); pausa(2)
+        campo.typeText("Barcellona"); pausa(0.5); scatto("alb-nome")
         tocca(bottone("Crea"), "crea"); pausa(3)
         tocca(bottone("Album"), "scheda Album"); pausa(2); scatto("alb-raccoglitori")
         tocca(bottone("Album Barcellona"), "apri l'album"); pausa(2.5); scatto("alb-dentro")
