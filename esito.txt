@@ -1,0 +1,120 @@
+cubo 40: 17.1 ms l'uno
+grigio con calibrazione: SIMD3<Float>(0.5000003, 0.5, 0.49999988)
+Originale nero SIMD3<Float>(0.0, 0.0, 0.0) bianco SIMD3<Float>(1.0, 1.0, 1.0)
+Gallura nero SIMD3<Float>(0.011059338, 0.020044945, 0.022761982) bianco SIMD3<Float>(0.9897842, 0.9839173, 0.9732544)
+Meriggio nero SIMD3<Float>(0.039426636, 0.027282342, 0.02341004) bianco SIMD3<Float>(0.9946787, 0.9828368, 0.95700735)
+Ambra nero SIMD3<Float>(0.042400308, 0.019398747, 0.017001325) bianco SIMD3<Float>(0.99545354, 0.9703241, 0.910224)
+Corallo nero SIMD3<Float>(0.05698902, 0.0394759, 0.04668302) bianco SIMD3<Float>(0.99999994, 0.98621064, 0.9798195)
+Salina nero SIMD3<Float>(0.019666908, 0.069943056, 0.07583586) bianco SIMD3<Float>(0.99254423, 0.98944193, 0.9855593)
+Maestrale nero SIMD3<Float>(0.003984026, 0.008667188, 0.014384371) bianco SIMD3<Float>(0.99158496, 0.99938005, 0.99999994)
+Tirreno nero SIMD3<Float>(0.0, 0.0266604, 0.04318957) bianco SIMD3<Float>(0.9984657, 0.9823845, 0.9625214)
+Macchia nero SIMD3<Float>(0.03421243, 0.041531637, 0.02346831) bianco SIMD3<Float>(0.9654582, 0.9538775, 0.9233342)
+Ginepro nero SIMD3<Float>(0.011405932, 0.062075913, 0.052404054) bianco SIMD3<Float>(0.9642721, 0.9599809, 0.9419495)
+Mirto nero SIMD3<Float>(0.0489015, 0.031548444, 0.08091325) bianco SIMD3<Float>(0.9947271, 0.96480864, 0.95071656)
+Bouganville nero SIMD3<Float>(2.7827214e-09, 3.2986867e-09, 4.5388755e-09) bianco SIMD3<Float>(0.9999624, 0.99978536, 0.99809057)
+Scirocco nero SIMD3<Float>(0.105679475, 0.06337986, 0.051280513) bianco SIMD3<Float>(0.97767943, 0.95738345, 0.9141262)
+Litorale nero SIMD3<Float>(0.05757776, 0.06432405, 0.11615466) bianco SIMD3<Float>(0.95209736, 0.92592967, 0.8259165)
+Lampara nero SIMD3<Float>(0.0, 0.017549293, 0.025060086) bianco SIMD3<Float>(0.99999994, 0.9804111, 0.95855457)
+Asfalto nero SIMD3<Float>(0.01320399, 0.032331355, 0.05746243) bianco SIMD3<Float>(0.9674527, 0.9755905, 0.9789172)
+Granito nero SIMD3<Float>(1.5087247e-09, 2.473284e-09, 3.0675442e-09) bianco SIMD3<Float>(0.99999994, 0.99999994, 0.9994058)
+Spinto nero SIMD3<Float>(0.0019510936, 0.0046841027, 0.004855594) bianco SIMD3<Float>(0.9996049, 0.99418086, 0.98454255)
+Incrociato nero SIMD3<Float>(0.0030199068, 0.005308127, 0.117769994) bianco SIMD3<Float>(0.98644024, 0.97599715, 0.8685509)
+Argento nero SIMD3<Float>(0.016852345, 0.01812218, 0.020276017) bianco SIMD3<Float>(0.9869819, 0.98486406, 0.98053104)
+Carbone nero SIMD3<Float>(0.0, 0.0, 0.0) bianco SIMD3<Float>(0.99999994, 0.99999994, 0.9999997)
+Tramontana nero SIMD3<Float>(0.0034762574, 0.0040715975, 0.004929932) bianco SIMD3<Float>(0.9899989, 0.9900002, 0.9900014)
+Perla nero SIMD3<Float>(0.05992002, 0.05403614, 0.04753498) bianco SIMD3<Float>(0.99239737, 0.9897199, 0.98540026)
+Sughero nero SIMD3<Float>(0.08272635, 0.030267285, 0.009552029) bianco SIMD3<Float>(0.9748686, 0.9529069, 0.9135869)
+Cianotipo nero SIMD3<Float>(0.0, 0.08905565, 0.2049548) bianco SIMD3<Float>(0.9626754, 0.9779659, 0.9874632)
+gamma neutra: 0.002→0.002/0.002/0.002 (0.002) 0.02→0.020/0.020/0.020 (0.020) 0.18→0.180/0.180/0.180 (0.180) 0.5→0.500/0.500/0.500 (0.500) 1→1.000/1.000/1.000 (1.000) 2→2.000/2.000/2.000 (1.000) 4→4.000/4.000/4.000 (1.000)
+gamma tetto 4: 0.002→0.002/0.002/0.002 (0.002) 0.02→0.020/0.020/0.020 (0.020) 0.18→0.180/0.180/0.180 (0.180) 0.5→0.500/0.500/0.500 (0.500) 1→0.769/0.769/0.769 (0.769) 2→0.920/0.920/0.920 (0.920) 4→1.000/1.000/1.000 (1.000)
+gamma +1 EV: 0.002→0.004/0.004/0.004 (0.004) 0.02→0.040/0.040/0.040 (0.040) 0.18→0.360/0.360/0.360 (0.360) 0.5→0.800/0.800/0.800 (0.800) 1→1.000/1.000/1.000 (1.000) 2→1.000/1.000/1.000 (1.000) 4→1.000/1.000/1.000 (1.000)
+gamma caldo, luci -1, tetto 4: 0.002→0.002/0.002/0.002 (0.002) 0.02→0.021/0.019/0.016 (0.019) 0.18→0.150/0.133/0.114 (0.133) 0.5→0.308/0.280/0.248 (0.281) 1→0.473/0.436/0.389 (0.436) 2→0.685/0.640/0.584 (0.640) 4→0.888/0.852/0.800 (0.852)
+RAW bayer-altra.dng nativa (4284.0, 2844.0) uscita (0.0, 0.0, 4284.0, 2844.0) orientamento 1 boost 1.0 tono locale false 0.0 EDR 0.0 esposizione base 0.0
+   dati com.adobe.raw-image (4284.0, 2844.0)
+   dati public.camera-raw-image (4284.0, 2844.0)
+   ImageIO tipo com.adobe.raw-image immagini 1 prima 4284 2844 bit 16
+   decoder 6.dng    decoder 7.dng    decoder 8.dng 
+   aperto (0.0, 0.0, 1600.0, 1063.0) tetto 1.0 media 0.035238147 2974 ms
+   piena risoluzione 4284 2844
+RAW bayer.dng nativa (4284.0, 2844.0) uscita (0.0, 0.0, 2844.0, 4284.0) orientamento 6 boost 1.0 tono locale false 0.0 EDR 0.0 esposizione base 0.0
+   dati com.adobe.raw-image (4284.0, 2844.0)
+   dati public.camera-raw-image (4284.0, 2844.0)
+   ImageIO tipo com.adobe.raw-image immagini 1 prima 4284 2844 bit 16
+   decoder 6.dng    decoder 7.dng    decoder 8.dng 
+   aperto (0.0, 0.0, 1063.0, 1600.0) tetto 1.0 media 0.03521981 365 ms
+   piena risoluzione 2844 4284
+RAW iss.NEF nativa (4256.0, 2832.0) uscita (0.0, 0.0, 4256.0, 2832.0) orientamento 1 boost 1.0 tono locale false 0.0 EDR 0.0 esposizione base 0.1
+   dati com.adobe.raw-image (160.0, 120.0)
+   dati public.camera-raw-image (160.0, 120.0)
+   ImageIO tipo com.nikon.raw-image immagini 1 prima 4256 2832 bit 16
+   decoder 6    decoder 7 
+   aperto (0.0, 0.0, 1600.0, 1065.0) tetto 1.0 media 0.04276732 1016 ms
+   piena risoluzione 4256 2832
+RAW lineare-altra.dng nativa (2142.0, 1422.0) uscita (0.0, 0.0, 2142.0, 1422.0) orientamento 1 boost 1.0 tono locale false 0.0 EDR 0.0 esposizione base 0.0
+   dati com.adobe.raw-image (2142.0, 1422.0)
+   dati public.camera-raw-image (2142.0, 1422.0)
+   ImageIO tipo com.adobe.raw-image immagini 1 prima 2142 1422 bit 16
+   decoder 6.dng    decoder 7.dng    decoder 8.dng 
+   aperto (0.0, 0.0, 1600.0, 1063.0) tetto 1.0 media 0.03550225 285 ms
+   piena risoluzione 2142 1422
+RAW lineare.dng nativa (2142.0, 1422.0) uscita (0.0, 0.0, 1422.0, 2142.0) orientamento 6 boost 1.0 tono locale false 0.0 EDR 0.0 esposizione base 0.0
+   dati com.adobe.raw-image (2142.0, 1422.0)
+   dati public.camera-raw-image (2142.0, 1422.0)
+   ImageIO tipo com.adobe.raw-image immagini 1 prima 2142 1422 bit 16
+   decoder 6.dng    decoder 7.dng    decoder 8.dng 
+   aperto (0.0, 0.0, 1063.0, 1600.0) tetto 1.0 media 0.035478935 297 ms
+   piena risoluzione 1422 2142
+RAW tabella.dng nativa (1734.0, 1156.0) uscita (0.0, 0.0, 1734.0, 1156.0) orientamento 1 boost 1.0 tono locale false 0.0 EDR 0.0 esposizione base 0.0
+   dati com.adobe.raw-image (1734.0, 1156.0)
+   dati public.camera-raw-image (1734.0, 1156.0)
+   ImageIO tipo com.adobe.raw-image immagini 1 prima 1734 1156 bit 16
+   decoder 6.dng    decoder 7.dng    decoder 8.dng 
+   aperto (0.0, 0.0, 1600.0, 1067.0) tetto 1.0 media 0.17061849 311 ms
+   piena risoluzione 1734 1156
+aggancio gatto.jpg: errore max 0.002, falliti 0/45, 23.2 ms; scala 0.960 invece di 0.960, centro 0.632,0.531 invece di 0.630,0.530
+aggancio caffe.jpg: errore max 0.002, falliti 0/45, 22.0 ms; scala 0.960 invece di 0.960, centro 0.631,0.531 invece di 0.630,0.530
+aggancio razzo.jpg: errore max 0.001, falliti 0/45, 21.6 ms; scala 0.959 invece di 0.960, centro 0.631,0.531 invece di 0.630,0.530
+aggancio palazzo.jpg: errore max 0.002, falliti 0/45, 36.1 ms; scala 0.960 invece di 0.960, centro 0.631,0.531 invece di 0.630,0.530
+38 pose
+posa Peso su una gamba 100%, la più simile: Di spalle, volto girato 98%
+posa Mano in tasca 100%, la più simile: Mani in tasca 93%
+posa Mani in tasca 100%, la più simile: Mano in tasca 93%
+posa Braccia conserte 100%, la più simile: Di spalle, volto girato 74%
+posa Mano sul fianco 100%, la più simile: Spalla al muro 85%
+posa Mani sui fianchi 100%, la più simile: Mani in tasca 81%
+posa Mano tra i capelli 100%, la più simile: Peso su una gamba 71%
+posa Gambe incrociate 100%, la più simile: Di spalle, volto girato 95%
+posa Appoggio al muro 100%, la più simile: Peso su una gamba 83%
+posa Spalla al muro 100%, la più simile: Di spalle, volto girato 90%
+posa Di spalle, volto girato 100%, la più simile: Verso la camera 99%
+posa Profilo 100%, la più simile: Di spalle, volto girato 96%
+posa Braccia in alto 100%, la più simile: Mano tra i capelli 59%
+posa Braccia aperte 100%, la più simile: Giro su se stessi 72%
+posa Seduti sul bordo 100%, la più simile: Gomiti sulle ginocchia 92%
+posa Gomiti sulle ginocchia 100%, la più simile: Seduti sul bordo 92%
+posa Gambe accavallate 100%, la più simile: Gomiti sulle ginocchia 66%
+posa Di lato 100%, la più simile: Sui gradini 81%
+posa A terra, ginocchio su 100%, la più simile: Di lato 69%
+posa Gambe incrociate a terra 100%, la più simile: Accovacciati 72%
+posa Sui gradini 100%, la più simile: Di lato 81%
+posa Accovacciati 100%, la più simile: Gambe incrociate a terra 72%
+posa Camminata 100%, la più simile: Sguardo indietro 97%
+posa Verso la camera 100%, la più simile: Di spalle, volto girato 99%
+posa Sguardo indietro 100%, la più simile: Camminata 97%
+posa Salto 100%, la più simile: Braccia aperte 41%
+posa Giro su se stessi 100%, la più simile: Braccia aperte 72%
+confronti riusciti: 54
+soggetto gatto.jpg: trovato 1600x1064 2861 ms
+soggetto caffe.jpg: trovato 1600x1067 1002 ms
+soggetto palazzo.jpg: trovato 1600x1068 719 ms
+raffica: ["2.06", "5.81", "3.59"] scelta 1 la più nitida ok
+LUT neutra: righe 35937, scarto massimo 3.0007213e-06 ok
+LUT gallura: SIMD3<Float>(0.831486, 0.673413, 0.499548) atteso SIMD3<Float>(0.8314857, 0.6734131, 0.49954826) 353 ms per due ok
+posa acqua: ["aggiunto": 44] nitidezza della parte ferma 10.05 contro 9.08 di un fotogramma, 111 ms a fotogramma (0.0, 0.0, 1080.0, 1440.0) ok
+posa luci: ["aggiunto": 44] nitidezza della parte ferma 10.30 contro 9.08 di un fotogramma, 156 ms a fotogramma (0.0, 0.0, 1080.0, 1440.0) ok
+stile da palazzo.jpg ambra: saturazione -0.1446279 ombre 0.2435513 medi 0.24182327 luci 0.22418362 curva 0.00:0.03 0.31:0.20 0.40:0.33 0.47:0.47 0.54:0.61 0.62:0.75 1.00:0.98 68 ms
+stile da caffe.jpg carbone: saturazione -1.0 ombre 0.0 medi 0.0 luci 0.0 curva 0.00:0.01 0.14:0.08 0.30:0.30 0.57:0.52 0.87:0.76 1.00:0.99 44 ms
+stile da razzo.jpg : saturazione -0.051702768 ombre 0.31230232 medi 0.16953199 luci 0.10822546 curva 0.00:0.05 0.14:0.13 0.30:0.23 0.57:0.44 0.87:0.74 1.00:0.90 76 ms
+stile da palazzo.jpg litorale: saturazione -0.31520897 ombre 0.20823567 medi 0.12609608 luci 0.31902525 curva 0.00:0.05 0.08:0.13 0.28:0.31 0.41:0.52 0.54:0.67 0.71:0.82 1.00:0.96 229 ms
+stile da caffe.jpg : saturazione 0.19007236 ombre 0.4556002 medi 0.15492019 luci 0.2890875 curva 0.00:0.02 0.31:0.18 0.40:0.34 0.47:0.44 0.54:0.54 0.62:0.67 1.00:0.97 93 ms
+stile da gatto.jpg gallura: saturazione 0.051877916 ombre 0.23487046 medi 0.3269079 luci 0.34575576 curva 0.00:0.07 0.13:0.23 0.22:0.35 0.30:0.43 0.38:0.51 1.00:0.90 99 ms
