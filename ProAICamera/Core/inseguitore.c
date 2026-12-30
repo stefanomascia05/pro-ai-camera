@@ -275,7 +275,16 @@ static int nuovaChiave(Inseguitore *t, Sim tot) {
 // Se tra un riscontro e l'altro lo zoom ha fatto un salto grande i singoli punti non bastano più: si allinea l'immagine
 // intera con la scala che si conosce già e si riparte da qui.
 static float riparti(Inseguitore *t, Sim s, float c, float z, float *out) {
-    if (c < 0.62f || fabsf(logf(z)) < 0.12f) { t->persi++; return 0; }
+    if (c < 0.72f || fabsf(logf(z)) < 0.12f) { t->persi++; return 0; }
+    // In un cielo o su un muro ogni posizione va quasi bene: ci si fida solo se spostandosi un poco il riscontro cala di netto.
+    float cala = 0;
+    for (int i = 0; i < 4; i++) {
+        Sim q = s; float a, b;
+        q.tx += (i == 0) * 14 - (i == 1) * 14; q.ty += (i == 2) * 14 - (i == 3) * 14;
+        const float d = c - grezza(t, q, 0, 1, &a, &b);
+        if (i == 0 || d < cala) cala = d;
+    }
+    if (cala < 0.10f) { t->persi++; return 0; }
     float ox = 0, oy = 0;
     if (grezzaA(t, s, LIV - 2, 3, 1, &ox, &oy) > 0.5f) { s.tx += ox; s.ty += oy; }
     const Sim tot = componi(s, t->daInizio);

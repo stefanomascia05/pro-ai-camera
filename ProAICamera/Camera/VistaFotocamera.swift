@@ -647,11 +647,13 @@ struct VistaFotocamera: View {
                 cam.guarda()
                 guard p == "allinea" else { return }
                 // Muove la scena finché il punto entra nell'anello, come farebbe una persona.
-                for _ in 0..<1500 {
-                    try? await Task.sleep(for: .milliseconds(90))
-                    guard let b = cam.bersaglio, !cam.allineato else { continue }
+                var visto: CGRect?
+                for _ in 0..<3000 {
+                    try? await Task.sleep(for: .milliseconds(60))
+                    guard let b = cam.bersaglio, b != visto, !cam.allineato else { continue }
+                    visto = b
                     let c = cam.ritaglio
-                    cam.finta.sposta(CGVector(dx: (b.midX - c.midX) * 0.12, dy: (b.midY - c.midY) * 0.12))
+                    cam.finta.sposta(CGVector(dx: (b.midX - c.midX) * 0.22, dy: (b.midY - c.midY) * 0.22))
                 }
             case "posa": cam.guida = Posa.tutte.first { $0.id == (Prova.valore("posa") ?? "fianco") }.map { GuidaPosa(posa: $0) }
             case "pose": mostraPose = true

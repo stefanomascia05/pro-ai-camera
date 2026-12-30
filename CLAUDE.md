@@ -39,4 +39,4 @@
 - Colore in due passi: `Base` (luce lineare anche oltre 1 → 0...1, con esposizione e bianco) e poi un cubo LUT con `Emulsione` (il look) e `Stadio` (le regolazioni). I RAW passano da `Negativo`, che li decodifica una volta in virgola mobile.
 - Un RAW non riconosciuto dà comunque un `CIRAWFilter`, ma con `nativeSize` zero: va controllato.
 - Fuoco: ogni regolazione manuale tocca solo il suo parametro (`applicaManuali(prima:)`), altrimenti l'autofocus riparte.
-- L'inseguitore riceve lo zoom di ogni fotogramma (`ins_zoom`): con i salti grandi riallinea l'immagine intera (`riparti`). Cambiando proposta si sposta solo il riquadro (`Aggancio.cambia`), senza ricominciare.
+- L'inseguitore riceve lo zoom di ogni fotogramma (`ins_zoom`): con i salti grandi riallinea l'immagine intera (`riparti`). Cambiando proposta si sposta solo il riquadro (`Aggancio.cambia`), senza ricominciare. Dopo ogni modifica prova `tools/prova/inseguitore.py` e `tools/prova/guida.py` (simula mano, zoom e inseguitore; gira anche senza Mac).
