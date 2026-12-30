@@ -1,0 +1,150 @@
+Test Case '-[ProveUI.ProveUI testLookRaffica]' started.
+ok la fotocamera si apre
+ok libreria
+ok torna
+ok look dal vivo
+ok Ambra
+ok chiudi la striscia
+ok il look resta scelto
+ok scatta col look
+ok la raffica propone la migliore
+ok si apre sullo scatto migliore
+ok primo scatto
+ok aggiungilo
+pulsante: Tieni 0 foto
+ok tieni
+chiusa: 0
+ok libreria
+foto prima 0, dopo 0
+ERRORE scatto e raffica sono in libreria
+INTOPPO riga 69: XCTAssertTrue failed - scatto e raffica sono in libreria
+MANCA apri lo scatto
+INTOPPO riga 40: failed - Manca: apri lo scatto
+ERRORE lo scatto ha il look del mirino
+INTOPPO riga 69: XCTAssertTrue failed - lo scatto ha il look del mirino
+FINE con 3 intoppi
+Test Case '-[ProveUI.ProveUI testLookRaffica]' passed (273.629 seconds).
+Test Case '-[ProveUI.ProveUI testLunga]' started.
+ok la fotocamera si apre
+ok libreria
+ok torna
+ok Lunga
+ok 4 secondi
+ok scatta
+ok la posa finisce da sola
+ok luci
+ok 8 secondi
+ok scatta
+ok termina prima
+ok torna a Foto
+ok libreria
+ok le due pose sono in libreria: 1 → 3
+ok apri la posa
+FINE con 0 intoppi
+Test Case '-[ProveUI.ProveUI testLunga]' passed (152.365 seconds).
+Test Case '-[ProveUI.ProveUI testSoggettoInsieme]' started.
+ok apri il gatto
+ok scheda soggetto
+ok trova il soggetto
+ghiera Sfocatura = 40
+ok saturazione dello sfondo
+ghiera Saturazione = −40
+ok parte del soggetto
+ghiera Luce = +0,40 EV
+ok altro
+ok LUT
+ok si apre il foglio con la LUT
+ok salva e chiudi
+ok riapri
+ok scheda soggetto
+ok ritrova il soggetto
+sfocatura salvata: 40
+ok chiudi
+ok seleziona
+ok foto 2
+ok foto 3
+ok foto 5
+ok modifica insieme
+ok dice per quante foto vale
+ok look Asfalto
+ok applica a tutte
+ok conferma
+ok apri la foto 5
+ok anche l'ultima foto ha il look
+FINE con 0 intoppi
+Test Case '-[ProveUI.ProveUI testSoggettoInsieme]' passed (380.012 seconds).
+Test Case '-[ProveUI.ProveUI testStileAlbum]' started.
+ok apri il palazzo
+ok Originale
+ok da una foto
+ok lo stile è applicato
+ok altro
+ok preferita dall'editor
+ok salva e chiudi
+ok scheda Preferite
+ok una preferita: 1
+ok scheda Album
+ok scheda Tutte
+ok seleziona
+ok foto 1
+ok foto 2
+ok menu album
+ok nuovo album
+ok campo del nome
+ok crea
+ok scheda Album
+ok apri l'album
+ok due foto nell'album: 2
+ok seleziona
+ok foto 1
+ok menu album
+ok togli
+ok ne resta una: 1
+ok altro
+ok elimina album
+ok conferma
+ok scheda Tutte
+ok le foto ci sono ancora tutte: 5 di 5
+FINE con 0 intoppi
+Test Case '-[ProveUI.ProveUI testStileAlbum]' passed (345.515 seconds).
+** TEST EXECUTE SUCCEEDED **
+    t =   333.84s     Wait for com.stefanomascia.proaicamera to idle
+DIARIO: ok conferma
+    t =   337.48s Waiting 25.0s for "Tutte" Button to exist
+    t =   338.49s     Checking `Expect predicate `existsNoRetry == 1` for object "Tutte" Button`
+    t =   338.49s         Checking existence of `"Tutte" Button`
+    t =   338.90s Find the "Tutte" Button
+    t =   339.65s Checking existence of `"Tutte" Button`
+    t =   340.01s Find the "Tutte" Button
+    t =   340.48s Tap Target Application 'com.stefanomascia.proaicamera'[0.00, 0.00] -> (112.8, 810.0)
+    t =   340.48s     Wait for com.stefanomascia.proaicamera to idle
+    t =   340.49s     Find the Target Application 'com.stefanomascia.proaicamera'
+    t =   340.62s     Check for interrupting elements affecting "Pro AI Camera" Application
+    t =   340.74s     Synthesize event
+    t =   340.74s         Find the Target Application 'com.stefanomascia.proaicamera'
+    t =   340.87s         Find the Target Application 'com.stefanomascia.proaicamera'
+    t =   341.01s         Find the Target Application 'com.stefanomascia.proaicamera'
+    t =   341.44s     Wait for com.stefanomascia.proaicamera to idle
+DIARIO: ok scheda Tutte
+    t =   344.51s Get number of matches for: Elements matching predicate '"foto" IN identifiers'
+    t =   344.70s Get number of matches for: Elements matching predicate '"foto" IN identifiers'
+DIARIO: ok le foto ci sono ancora tutte: 5 di 5
+    t =   344.90s Tear Down
+DIARIO: FINE con 0 intoppi
+Test Case '-[ProveUI.ProveUI testStileAlbum]' passed (345.515 seconds).
+Test Suite 'ProveUI' passed at 2026-12-30 04:33:01.767.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 1151.521 (1151.582) seconds
+Test Suite 'ProveUI.xctest' passed at 2026-12-30 04:33:01.770.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 1151.521 (1151.586) seconds
+Test Suite 'Selected tests' passed at 2026-12-30 04:33:01.772.
+	 Executed 4 tests, with 0 failures (0 unexpected) in 1151.521 (1151.589) seconds
+2026-12-30 04:33:04.911 xcodebuild[27218:80819] [MT] IDETestOperationsObserverDebug: 1204.529 elapsed -- Testing started completed.
+2026-12-30 04:33:04.912 xcodebuild[27218:80819] [MT] IDETestOperationsObserverDebug: 0.205 sec, +0.205 sec -- start
+2026-12-30 04:33:04.912 xcodebuild[27218:80819] [MT] IDETestOperationsObserverDebug: 1204.529 sec, +1204.324 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/pro-ai-camera/pro-ai-camera/build-sim/Logs/Test/Test-ProAICamera-2026.12.30_04-12-53-+0000.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
