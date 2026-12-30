@@ -1,0 +1,72 @@
+Test Case '-[ProveUI.ProveUI testAllineamento]' started.
+ok propone un'inquadratura
+ok libreria
+ok da allineato scatta da solo
+FINE con 0 intoppi
+Test Case '-[ProveUI.ProveUI testAllineamento]' passed (75.635 seconds).
+Test Case '-[ProveUI.ProveUI testInquadrature]' started.
+ok si apre
+ok trova
+ok propone un'inquadratura
+proposte: ["Proposta 1: Primo piano, 3,2×", "Proposta 2: Simmetrica, 1×", "Proposta 3: Mezzo busto, 2,3×", "Proposta 4: Primissimo piano, 5×", "Proposta 5: Tutta la scena, ,5×"]
+ok almeno tre proposte
+ok zoom diversi
+ok Proposta 1: Primo piano, 3,2×
+ok Proposta 2: Simmetrica, 1×
+ok Proposta 3: Mezzo busto, 2,3×
+ok Proposta 4: Primissimo piano, 5×
+ok Proposta 5: Tutta la scena, ,5×
+ok togli
+ok si apre
+ok trova
+ok propone un'inquadratura
+proposte: ["Proposta 1: Primissimo piano, 1×", "Proposta 2: Dettaglio del viso, 2×", "Proposta 3: Primo piano, ,6×"]
+ok almeno tre proposte
+ok zoom diversi
+ok Proposta 1: Primissimo piano, 1×
+ok Proposta 2: Dettaglio del viso, 2×
+ok Proposta 3: Primo piano, ,6×
+ok togli
+FINE con 0 intoppi
+Test Case '-[ProveUI.ProveUI testInquadrature]' passed (201.748 seconds).
+** TEST EXECUTE SUCCEEDED **
+    t =   183.24s         Find the Target Application 'com.stefanomascia.proaicamera'
+    t =   183.27s         Find the Target Application 'com.stefanomascia.proaicamera'
+    t =   183.32s         Find the Target Application 'com.stefanomascia.proaicamera'
+    t =   183.67s     Wait for com.stefanomascia.proaicamera to idle
+DIARIO: ok Proposta 3: Primo piano, ,6×
+    t =   193.27s Waiting 25.0s for "Togli il riquadro" Button to exist
+    t =   194.32s     Checking `Expect predicate `existsNoRetry == 1` for object "Togli il riquadro" Button`
+    t =   194.32s         Checking existence of `"Togli il riquadro" Button`
+    t =   194.95s Find the "Togli il riquadro" Button
+    t =   195.69s Checking existence of `"xmark" Button`
+    t =   195.95s Find the "xmark" Button
+    t =   196.41s Tap Target Application 'com.stefanomascia.proaicamera'[0.00, 0.00] -> (38.0, 588.7)
+    t =   196.41s     Wait for com.stefanomascia.proaicamera to idle
+    t =   196.45s     Find the Target Application 'com.stefanomascia.proaicamera'
+    t =   196.59s     Check for interrupting elements affecting "Pro AI Camera" Application
+    t =   196.67s     Synthesize event
+    t =   196.68s         Find the Target Application 'com.stefanomascia.proaicamera'
+    t =   196.73s         Find the Target Application 'com.stefanomascia.proaicamera'
+    t =   196.81s         Find the Target Application 'com.stefanomascia.proaicamera'
+    t =   197.18s     Wait for com.stefanomascia.proaicamera to idle
+DIARIO: ok togli
+    t =   200.86s Tear Down
+DIARIO: FINE con 0 intoppi
+Test Case '-[ProveUI.ProveUI testInquadrature]' passed (201.748 seconds).
+Test Suite 'ProveUI' passed at 2026-12-30 04:12:53.352.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 277.383 (277.390) seconds
+Test Suite 'ProveUI.xctest' passed at 2026-12-30 04:12:53.354.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 277.383 (277.392) seconds
+Test Suite 'Selected tests' passed at 2026-12-30 04:12:53.355.
+	 Executed 2 tests, with 0 failures (0 unexpected) in 277.383 (277.394) seconds
+2026-12-30 04:12:56.326 xcodebuild[19582:57743] [MT] IDETestOperationsObserverDebug: 299.463 elapsed -- Testing started completed.
+2026-12-30 04:12:56.326 xcodebuild[19582:57743] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-30 04:12:56.326 xcodebuild[19582:57743] [MT] IDETestOperationsObserverDebug: 299.463 sec, +299.463 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/pro-ai-camera/pro-ai-camera/build-sim/Logs/Test/Test-ProAICamera-2026.12.30_04-07-44-+0000.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
