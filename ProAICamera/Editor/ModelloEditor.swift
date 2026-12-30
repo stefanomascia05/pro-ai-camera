@@ -177,10 +177,10 @@ final class ModelloEditor {
             let k = min(1, 1280 / max(i.extent.width, i.extent.height))
             let p = i.transformed(by: CGAffineTransform(scaleX: k, y: k))
             guard let cg = Pellicola.condivisa.contesto.createCGImage(p, from: p.extent.integral, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!) else { return [] }
-            var p = Compositore.Ripresa()
-            p.rapporto = rapporto ?? CGFloat(cg.width) / CGFloat(cg.height)
-            p.zoomMax = 3.5         // oltre si perde troppa risoluzione
-            return Occhio.guarda(cg, p).inquadrature
+            var c = Compositore.Ripresa()
+            c.rapporto = rapporto ?? CGFloat(cg.width) / CGFloat(cg.height)
+            c.zoomMax = 3.5         // oltre si perde troppa risoluzione
+            return Occhio.guarda(cg, c).inquadrature
         }.value
     }
 }
