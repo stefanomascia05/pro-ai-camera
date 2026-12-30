@@ -1,0 +1,2 @@
+** BUILD FAILED **
+/Users/runner/work/pro-ai-camera/pro-ai-camera/ProAICamera/Editor/ModelloEditor.swift:180:17: error: invalid redeclaration of 'p'
