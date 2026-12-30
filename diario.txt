@@ -1,0 +1,60 @@
+Test Case '-[ProveUI.ProveUI testLibreria]' started.
+INTOPPO riga 0: Failed to get matching snapshots: Timed out while evaluating UI query.
+ok prima fila libera (2.842170943040401e-14, 116.0, 132.66666666666666, 132.66666666666663)
+ok torna
+ok libreria
+ok prima fila libera (2.842170943040401e-14, 116.0, 132.66666666666666, 132.66666666666663)
+ok torna
+ok libreria
+ok prima fila libera (2.842170943040401e-14, 116.0, 132.66666666666666, 132.66666666666663)
+ok torna
+ok libreria
+MANCA elimina dal menu
+INTOPPO riga 40: failed - Manca: elimina dal menu
+MANCA conferma
+INTOPPO riga 40: failed - Manca: conferma
+ERRORE la foto è sparita: 4 → 4
+INTOPPO riga 69: XCTAssertTrue failed - la foto è sparita: 4 → 4
+FINE con 4 intoppi
+Test Case '-[ProveUI.ProveUI testLibreria]' passed (348.030 seconds).
+** TEST EXECUTE SUCCEEDED **
+    t =   331.20s     Checking `Expect predicate `existsNoRetry == 1` for object "Elimina" Button`
+    t =   331.21s         Checking existence of `"Elimina" Button`
+    t =   332.59s         Capturing element debug description
+    t =   333.20s     Checking `Expect predicate `existsNoRetry == 1` for object "Elimina" Button`
+    t =   333.21s         Checking existence of `"Elimina" Button`
+    t =   334.64s         Capturing element debug description
+    t =   335.16s     Checking `Expect predicate `existsNoRetry == 1` for object "Elimina" Button`
+    t =   335.16s         Checking existence of `"Elimina" Button`
+    t =   336.62s         Capturing element debug description
+    t =   337.23s     Checking `Expect predicate `existsNoRetry == 1` for object "Elimina" Button`
+    t =   337.23s         Checking existence of `"Elimina" Button`
+    t =   338.47s         Capturing element debug description
+    t =   338.48s     Checking existence of `"Elimina" Button`
+    t =   341.21s Collecting debug information to assist test failure triage
+    t =   341.21s     Requesting snapshot of accessibility hierarchy for app with pid 21167
+DIARIO: MANCA conferma
+DIARIO: INTOPPO riga 40: failed - Manca: conferma
+    t =   346.09s Get number of matches for: Elements matching predicate '"foto" IN identifiers'
+    t =   346.53s Get number of matches for: Elements matching predicate '"foto" IN identifiers'
+DIARIO: ERRORE la foto è sparita: 4 → 4
+DIARIO: INTOPPO riga 69: XCTAssertTrue failed - la foto è sparita: 4 → 4
+    t =   347.11s Tear Down
+DIARIO: FINE con 4 intoppi
+Test Case '-[ProveUI.ProveUI testLibreria]' passed (348.030 seconds).
+Test Suite 'ProveUI' passed at 2026-12-30 04:17:03.380.
+	 Executed 1 test, with 0 failures (0 unexpected) in 348.030 (348.037) seconds
+Test Suite 'ProveUI.xctest' passed at 2026-12-30 04:17:03.382.
+	 Executed 1 test, with 0 failures (0 unexpected) in 348.030 (348.040) seconds
+Test Suite 'Selected tests' passed at 2026-12-30 04:17:03.384.
+	 Executed 1 test, with 0 failures (0 unexpected) in 348.030 (348.044) seconds
+2026-12-30 04:17:06.233 xcodebuild[17311:56524] [MT] IDETestOperationsObserverDebug: 480.962 elapsed -- Testing started completed.
+2026-12-30 04:17:06.233 xcodebuild[17311:56524] [MT] IDETestOperationsObserverDebug: 0.003 sec, +0.003 sec -- start
+2026-12-30 04:17:06.233 xcodebuild[17311:56524] [MT] IDETestOperationsObserverDebug: 480.963 sec, +480.959 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/pro-ai-camera/pro-ai-camera/build-sim/Logs/Test/Test-ProAICamera-2026.12.30_04-08-55-+0000.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
