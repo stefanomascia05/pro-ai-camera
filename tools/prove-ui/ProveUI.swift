@@ -132,6 +132,7 @@ final class ProveUI: XCTestCase {
         let foto = app.buttons.matching(identifier: "foto")
         for _ in 0..<6 {
             pausa(12)
+            if bottone("Togli il riquadro").exists { scatto("allineo") }
             tocca(bottone("Le tue foto"), "libreria"); pausa(2)
             if foto.count >= 1 { break }
             tocca(bottone("Torna alla fotocamera"), "torna")

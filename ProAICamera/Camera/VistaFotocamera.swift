@@ -647,7 +647,7 @@ struct VistaFotocamera: View {
                 cam.guarda()
                 guard p == "allinea" else { return }
                 // Muove la scena finché il punto entra nell'anello, come farebbe una persona.
-                for _ in 0..<220 {
+                for _ in 0..<1500 {
                     try? await Task.sleep(for: .milliseconds(90))
                     guard let b = cam.bersaglio, !cam.allineato else { continue }
                     let c = cam.ritaglio

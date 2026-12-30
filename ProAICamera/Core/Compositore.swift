@@ -554,7 +554,7 @@ enum Compositore {
             }
             if t.finestra {
                 let e = m.equilibrio(r)
-                v += 0.40 * posizione(e.centro) - 0.24 - 1.1 * max(0, e.bordo - 0.22)
+                v += 0.40 * posizione(e.centro) - 0.24 - 1.5 * max(0, e.bordo - 0.20)
             }
             if g == nil || t == .dettaglio {
                 // Una finestra senza niente di forte dentro non è una foto.

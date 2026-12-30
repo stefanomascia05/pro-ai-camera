@@ -12,7 +12,7 @@
 
 ## Build e prove
 - Push su `main` → workflow `Build IPA`: `.ipa` nel ramo `builds` (controlla `BUILD.txt`), workflow `Prove nel simulatore`: `tools/prove-ui/ProveUI.swift` usa l'app con tocchi veri (fotocamera, allineamento, libreria, editor) e pubblica `diario.txt` e schermate nei rami `prova-app-camera`, `prova-app-libreria`, `prova-app-editor`. Nel diario cerca `ERRORE`, `MANCA`, `INTOPPO`.
-- Modifiche a `Core` → workflow `Prova motore`: fogli di look, effetti, cornici, inquadrature, errore dell'aggancio e pose nel ramo `prova-motore`.
+- Modifiche a `Core` → workflow `Prova motore`: fogli di look, effetti, cornici, errore dell'aggancio e pose nel ramo `prova-motore`.
 - I runner `macos-26-intel` partono subito ma sono lenti (editor ~20 minuti). I `macos-26` sono molto più veloci, ma a volte restano in coda: si avviano a mano con l'input `runner` e scrivono nei rami con `-arm` in fondo.
 - Nel simulatore non c'è fotocamera: `FotocameraFinta` usa una foto. Fotocamera vera, RAW, zoom tra obiettivi e livella si provano solo su iPhone.
 
@@ -22,6 +22,8 @@
 - L'editor disegna fuori dal thread principale (`TelaMetal`), tenendo solo l'ultima richiesta.
 
 ## Funzioni e dove stanno
+- **Trova lo scatto**: `Fotocamera.guarda` allarga lo zoom della metà, `Occhio.analizza` legge la scena (visi, scheletri, sagome, animali, salienza, dettagli, simmetria), `Compositore` immagina più tagli per ogni soggetto (`Taglio`), li giudica e ne tiene pochi e diversi; Vision ne vota una trentina (`estetica`). Chi è di spalle si riconosce dalla sagoma (`nuca`). `valuta` guida lo spostamento e lo zoom: usa sempre lo zoom del fotogramma analizzato, mai quello del momento, altrimenti lo zoom scappa.
+- **Prova delle inquadrature**: workflow `Prova inquadrature` (`tools/inquadra`), circa 5 minuti: fogli con le proposte su una quarantina di foto nel ramo `prova-inquadrature`. Guardali dopo ogni modifica al compositore.
 - **Look dal vivo**: `Elaboratore` sviluppa i fotogrammi e li manda alla `TelaMetal` del mirino (`LookVivi.swift`). Nel mirino solo colore e vignettatura; lo scatto riceve la ricetta completa in `Radice.ricevi`.
 - **Raffica**: dito fermo sul pulsante (`premi`/`rilascia`), `MotoreFotocamera.raffica`, voto in `Giudice`, scelta in `SceltaRaffica`. Se l'app va in secondo piano senza scegliere, si salva la migliore.
 - **Soggetto e sfondo**: `Separatore` (Vision) crea la maschera, `Pellicola` la usa per sfocatura e toni (`Ricetta.zone`).
@@ -37,3 +39,4 @@
 - Colore in due passi: `Base` (luce lineare anche oltre 1 → 0...1, con esposizione e bianco) e poi un cubo LUT con `Emulsione` (il look) e `Stadio` (le regolazioni). I RAW passano da `Negativo`, che li decodifica una volta in virgola mobile.
 - Un RAW non riconosciuto dà comunque un `CIRAWFilter`, ma con `nativeSize` zero: va controllato.
 - Fuoco: ogni regolazione manuale tocca solo il suo parametro (`applicaManuali(prima:)`), altrimenti l'autofocus riparte.
+- L'inseguitore riceve lo zoom di ogni fotogramma (`ins_zoom`): con i salti grandi riallinea l'immagine intera (`riparti`). Cambiando proposta si sposta solo il riquadro (`Aggancio.cambia`), senza ricominciare.
