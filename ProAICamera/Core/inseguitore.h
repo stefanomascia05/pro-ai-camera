@@ -17,6 +17,8 @@ void ins_inizia(Inseguitore *_Nonnull t, const uint8_t *_Nonnull grigi, int pass
 // Similitudine dal fotogramma di partenza a quello attuale: x' = a·x − b·y + tx, y' = b·x + a·y + ty.
 // Restituisce la qualità 0...1; 0 = nessun riscontro e out (4 valori) non cambia.
 float ins_aggiorna(Inseguitore *_Nonnull t, const uint8_t *_Nonnull grigi, int passo, float *_Nonnull out);
+// Zoom a cui è stato preso il prossimo fotogramma (o quello di partenza): aiuta a non perdersi mentre si ingrandisce.
+void ins_zoom(Inseguitore *_Nonnull t, float zoom);
 // Quanti punti sta seguendo.
 int ins_punti(const Inseguitore *_Nonnull t);
 #endif

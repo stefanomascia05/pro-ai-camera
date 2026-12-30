@@ -184,6 +184,8 @@ struct Inquadratura: Identifiable, Equatable {
     var manuale = false
     var soggetto = -1                       // quale interesse riguarda
     var motivo = ""
+    var fuoco: CGPoint? = nil               // dove mettere a fuoco, se non al centro
+    var zoom: CGFloat = 1                   // zoom da raggiungere
     var titolo: String { manuale ? "Il tuo riquadro" : taglio.titolo }
 }
 
@@ -444,7 +446,7 @@ enum Compositore {
                             let r = CGRect(x: min(1 - w, max(0, o.x)), y: min(1 - h, max(0, o.y)), width: w, height: h)
                             let errore = Double(hypot((r.minX - o.x) / w, (r.minY - o.y) / h))
                             let v = giudica(r, idea.taglio, sog, s, g, p, errore: errore) - (f == 1 ? 0 : 0.02)
-                            if v > (migliore?.punti ?? -.infinity) { migliore = Inquadratura(riquadro: r, taglio: idea.taglio, punti: v, soggetto: i) }
+                            if v > (migliore?.punti ?? -.infinity) { migliore = Inquadratura(riquadro: r, taglio: idea.taglio, punti: v, soggetto: i, fuoco: sog.fuoco) }
                         }
                     }
                 }
@@ -486,7 +488,13 @@ enum Compositore {
             out.append(Inquadratura(riquadro: r, taglio: t, punti: giudica(r, t, i < 0 ? nil : g[i], s, g, p, errore: 0), soggetto: i))
         }
 
-        return out.map { alleLenti($0, s, p) }.sorted { $0.punti > $1.punti }
+        return out.map {
+            var n = alleLenti($0, s, p)
+            n.zoom = zoom(n.riquadro, p, immagine: s.rapporto)
+            if n.fuoco == nil, !n.taglio.finestra { n.fuoco = g.first?.fuoco }
+            if let f = n.fuoco, !n.riquadro.contains(f) { n.fuoco = nil }
+            return n
+        }.sorted { $0.punti > $1.punti }
     }
 
     /// Se lo zoom è quasi quello di un obiettivo si usa proprio quello: la foto è più nitida.
@@ -607,16 +615,20 @@ enum Compositore {
             if abs(log2(Double(a.riquadro.width / b.riquadro.width))) < 0.35 { v += 0.12 }
             return v
         }
-        while scelte.count < quante, !resto.isEmpty {
-            let v = resto.map { q in q.punti - 0.75 * scelte.map { somiglia(q, $0) }.max()! }
-            guard let i = v.indices.max(by: { v[$0] < v[$1] }), v[i] > prima.punti - minimo - 0.35, v[i] > -0.6 else { break }
-            scelte.append(resto.remove(at: i))
+        func sfoltisci() {
             let strette = scelte.filter { $0.taglio.finestra }.count, larghe = scelte.filter { [.panorama, .cieloAmpio, .primoTerreno].contains($0.taglio) }.count
             resto.removeAll { q in
                 (q.taglio.finestra && strette >= finestre) || (larghe >= 2 && [.panorama, .cieloAmpio, .primoTerreno].contains(q.taglio))
                     || scelte.contains { iou($0.riquadro, q.riquadro) > ($0.taglio.finestra && q.taglio.finestra ? 0.20 : 0.60) }
                     || (finestre < 4 && q.taglio == .dettaglio && scelte.contains { $0.taglio == .dettaglio && $0.soggetto == q.soggetto && abs(log2(Double($0.riquadro.width / q.riquadro.width))) < 0.3 })
             }
+        }
+        sfoltisci()
+        while scelte.count < quante, !resto.isEmpty {
+            let v = resto.map { q in q.punti - 0.75 * scelte.map { somiglia(q, $0) }.max()! }
+            guard let i = v.indices.max(by: { v[$0] < v[$1] }), v[i] > prima.punti - minimo - 0.35, v[i] > -0.6 else { break }
+            scelte.append(resto.remove(at: i))
+            sfoltisci()
         }
         return scelte
     }

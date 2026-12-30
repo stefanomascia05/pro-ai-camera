@@ -139,6 +139,23 @@ final class ProveUI: XCTestCase {
         verifica(foto.count >= 1, "da allineato scatta da solo")
     }
 
+    /// Le proposte devono essere diverse tra loro, con anteprima e zoom; toglierle riporta allo zoom di prima.
+    func testInquadrature() {
+        for foto in ["lago", "occhiali"] {
+            apri(["-foto", ambiente["PERSONE"]! + "/\(foto).jpg", "-salvaInFoto", "NO"])
+            verifica(bottone("Trova lo scatto").waitForExistence(timeout: 60), "si apre"); pausa(3); scatto("\(foto)-prima")
+            tocca(bottone("Trova lo scatto"), "trova"); pausa(1.2); scatto("\(foto)-larga")
+            verifica(bottone("Togli il riquadro").waitForExistence(timeout: 180), "propone un'inquadratura")
+            let p = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Proposta'"))
+            let nomi = (0..<p.count).map { p.element(boundBy: $0).label }
+            diario("proposte: \(nomi)")
+            verifica(nomi.count >= 3, "almeno tre proposte")
+            verifica(Set(nomi.map { $0.components(separatedBy: ", ").dropFirst().joined(separator: ",") }).count >= 3, "zoom diversi")
+            for (i, n) in nomi.enumerated() { tocca(bottone(n), n); pausa(4); scatto("\(foto)-\(i + 1)") }
+            tocca(bottone("Togli il riquadro"), "togli"); pausa(3); scatto("\(foto)-dopo")
+        }
+    }
+
     /// La prima fila deve stare sotto la barra, sia all'avvio sia aprendo la libreria a mano.
     func testLibreria() {
         apri(["-foto", ambiente["FOTO"]! + "/palazzo.jpg", "-svuota", "YES", "-importa", ambiente["MISTE"]!, "-salvaInFoto", "NO"])

@@ -77,6 +77,7 @@ final class Livella {
 final class Elaboratore: @unchecked Sendable {
     private let blocco = NSLock()
     private var ultimoFotogramma: CVPixelBuffer?
+    private var ultimoZoom: CGFloat = 1
     private var aggancio: Aggancio?
     private var posa: (posa: Posa, specchio: Bool, exif: CGImagePropertyOrientation)?
     private var istogrammaAttivo = false
@@ -90,13 +91,17 @@ final class Elaboratore: @unchecked Sendable {
     var suIstogramma: (@Sendable ([Float]) -> Void)?
 
     var fotogramma: CVPixelBuffer? { blocco.withLock { ultimoFotogramma } }
+    /// Ultimo fotogramma con lo zoom a cui è stato preso.
+    var fotogrammaConZoom: (CVPixelBuffer, CGFloat)? { blocco.withLock { ultimoFotogramma.map { ($0, ultimoZoom) } } }
 
     /// Falso se nella scena ci sono troppo pochi dettagli per seguirla.
-    func segui(_ b: CVPixelBuffer, _ r: CGRect) -> Bool {
-        let a = Aggancio(fotogramma: b, riquadro: r)
+    func segui(_ b: CVPixelBuffer, _ r: CGRect, zoom: CGFloat) -> Bool {
+        let a = Aggancio(fotogramma: b, riquadro: r, zoom: zoom)
         blocco.withLock { aggancio = a }
         return a != nil
     }
+    /// Cambia riquadro nella stessa scansione; restituisce dove si trova adesso.
+    func cambia(_ r: CGRect) -> CGRect? { blocco.withLock { aggancio }?.cambia(r) }
     func lascia() { blocco.withLock { aggancio = nil } }
     func guida(_ p: Posa?, specchio: Bool, exif: CGImagePropertyOrientation) {
         blocco.withLock { posa = p.map { ($0, specchio, exif) } }
@@ -110,10 +115,11 @@ final class Elaboratore: @unchecked Sendable {
     func lungaPosa(_ f: ((CVPixelBuffer) -> CIImage?)?) { blocco.withLock { lunga = f } }
     func istogramma(_ si: Bool) { blocco.withLock { istogrammaAttivo = si } }
 
-    func arriva(_ b: CVPixelBuffer) {
+    func arriva(_ b: CVPixelBuffer, zoom: CGFloat) {
         n &+= 1
         let (a, p, h) = blocco.withLock { () -> (Aggancio?, (posa: Posa, specchio: Bool, exif: CGImagePropertyOrientation)?, Bool) in
             ultimoFotogramma = b
+            ultimoZoom = zoom
             return (aggancio, posa, istogrammaAttivo)
         }
         let (r, t, f) = blocco.withLock { (look, tela, lunga) }
@@ -132,7 +138,7 @@ final class Elaboratore: @unchecked Sendable {
         }
         if r != nil { mostra(CIImage(cvPixelBuffer: b)) }
         if let a, n % 2 == 0 {
-            a.aggiorna(b)
+            a.aggiorna(b, zoom: zoom)
             // Nel frattempo il riquadro può essere stato tolto o sostituito.
             if blocco.withLock({ aggancio === a }) { suRiquadro?(a.riquadro, a.perso) }
         }

@@ -126,6 +126,8 @@ final class Fotocamera {
     private(set) var centrato = false
     private(set) var allineato = false
     private(set) var suggerimento = ""
+    private(set) var miniature: [UUID: CGImage] = [:]   // come verrebbe ogni proposta
+    private(set) var zoomDaFare: CGFloat?               // zoom del riquadro, finché è diverso da quello attuale
     var disegna = false
     var messaggio: String?
 
@@ -178,7 +180,10 @@ final class Fotocamera {
 
     @ObservationIgnored private var fotogrammaScansione: CVPixelBuffer?
     @ObservationIgnored private var giroScansione: Giro = .dritto
-    @ObservationIgnored private var puntoSoggetto: CGPoint?
+    @ObservationIgnored private var zoomScansione: CGFloat = 1
+    @ObservationIgnored private var zoomPrima: CGFloat?         // com'era prima di allargarsi per guardare
+    @ObservationIgnored private var agganciato = false
+    @ObservationIgnored private var turno = 0
     @ObservationIgnored private var zoomFinoA = Date.distantPast
     @ObservationIgnored private var allineatoDa: Date?
     @ObservationIgnored private var autoFatto = false
@@ -195,12 +200,12 @@ final class Fotocamera {
         }
         motore.suLettura = { [weak self] l in if self?.lettura != l { self?.lettura = l } }
         let e = elaboratore
-        motore.suFotogramma = { e.arriva($0) }
+        motore.suFotogramma = { [weak motore] in e.arriva($0, zoom: motore?.zoomAttuale ?? 1) }
         e.suRiquadro = { r, perso in Task { @MainActor [weak self] in self?.muovi(r, perso) } }
         e.suPosa = { v in Task { @MainActor [weak self] in self?.confrontata(v) } }
         e.suIstogramma = { v in Task { @MainActor [weak self] in self?.istogramma = v } }
         #if targetEnvironment(simulator)
-        finta.suFotogramma = { e.arriva($0) }
+        finta.suFotogramma = { e.arriva($0, zoom: $1) }
         #endif
     }
 
@@ -357,9 +362,10 @@ final class Fotocamera {
 
     // MARK: Scansione
 
+    /// Si allarga un momento per vedere anche quello che resta fuori, ragiona su quella vista e poi guida con lo zoom.
     func guarda() {
         guard !staGuardando else { return }
-        guard let b = elaboratore.fotogramma else {
+        guard elaboratore.fotogramma != nil else {
             messaggio = "La fotocamera non è ancora pronta."
             pulisciMessaggio()
             return
@@ -367,53 +373,97 @@ final class Fotocamera {
         togliRiquadro()
         disegna = false
         staGuardando = true
-        let g = livella.giro, r = rapportoDritto(g), becc = livella.beccheggio
-        Task.detached(priority: .userInitiated) {
-            let img = Elaboratore.dritta(b, g)
-            let esito = img.map { Occhio.guarda($0, rapporto: r, beccheggio: becc) }
-            await MainActor.run {
-                self.staGuardando = false
-                guard let esito, let prima = esito.inquadrature.first else {
-                    self.messaggio = "Qui non trovo un'inquadratura. Prova a spostarti."
-                    self.pulisciMessaggio()
-                    return
-                }
-                self.fotogrammaScansione = b
-                self.giroScansione = g
-                self.proposte = esito.inquadrature
-                self.consigli = esito.consigli
-                self.evConsigliato = esito.esposizione
-                self.puntoSoggetto = Compositore.soggetto(esito.scena)?.fuoco
-                self.mira(prima)
+        let turno = self.turno, prima = zoomReale
+        let larga = frontale || pro || lunga ? prima : max(stato.zoomMin, prima / 2)
+        Task {
+            if larga < prima * 0.95 {
+                zoom(larga, dolce: true)
+                await attendiZoom(larga)
             }
+            guard turno == self.turno, let (b, z) = elaboratore.fotogrammaConZoom else { staGuardando = false; return }
+            let g = livella.giro, becc = livella.beccheggio
+            var p = Compositore.Ripresa()
+            p.rapporto = rapportoDritto(g)
+            p.zoom = z
+            let q = min(1, z / prima)
+            p.vista = CGRect(x: (1 - q) / 2, y: (1 - q) / 2, width: q, height: q)
+            // In Pro l'obiettivo è uno solo: ci si avvicina a piedi.
+            p.zoomMax = pro ? z * 2.2 : (frontale ? min(2, stato.zoomMax) : stato.zoomMax)
+            p.lenti = pro || frontale || stato.obiettivi.isEmpty ? [z] : stato.obiettivi.map(\.zoom)
+            let ripresa = p
+            let trovato = await Task.detached(priority: .userInitiated) { () -> (Occhio.Esito, [UUID: CGImage])? in
+                guard let img = Elaboratore.dritta(b, g) else { return nil }
+                let e = Occhio.guarda(img, ripresa, beccheggio: becc)
+                var m: [UUID: CGImage] = [:]
+                for i in e.inquadrature { m[i.id] = Occhio.ritaglia(img, i.riquadro).flatMap { Occhio.piccola($0, lato: 210) } }
+                return (e, m)
+            }.value
+            staGuardando = false
+            guard turno == self.turno else { return }
+            zoomPrima = prima
+            guard let (esito, mini) = trovato, let migliore = esito.inquadrature.first else {
+                annulla()
+                messaggio = "Qui non trovo un'inquadratura. Prova a spostarti."
+                pulisciMessaggio()
+                return
+            }
+            fotogrammaScansione = b
+            zoomScansione = z
+            giroScansione = g
+            proposte = esito.inquadrature
+            miniature = mini
+            consigli = esito.consigli
+            evConsigliato = esito.esposizione
+            mira(migliore)
         }
+    }
+
+    private func attendiZoom(_ z: CGFloat) async {
+        let fine = Date().addingTimeInterval(3)
+        while Date() < fine, abs(log2(zoomReale / z)) > 0.02 { try? await Task.sleep(for: .milliseconds(30)) }
+        // Il passaggio da un obiettivo all'altro e l'esposizione hanno bisogno di un attimo.
+        #if targetEnvironment(simulator)
+        try? await Task.sleep(for: .milliseconds(900))
+        #else
+        try? await Task.sleep(for: .milliseconds(320))
+        #endif
+    }
+
+    /// Toglie le proposte e torna allo zoom di prima.
+    func annulla() {
+        let z = zoomPrima
+        togliRiquadro()
+        if let z, abs(log2(z / zoomReale)) > 0.03 { zoom(z, dolce: true) }
     }
 
     func mira(_ i: Inquadratura) {
         guard let b = fotogrammaScansione else { return }
-        scelta = i
-        autoFatto = false
-        fuocoSoggetto = nil
-        if !i.manuale, let f = puntoSoggetto, i.riquadro.contains(f) {
-            // Mette a fuoco il soggetto trovato, non il centro.
-            let p = giroScansione.versoAnteprima(CGRect(origin: f, size: .zero)).origin
-            let q = giroScansione.versoAnteprima(i.riquadro)
-            fuocoSoggetto = CGPoint(x: (p.x - q.minX) / q.width, y: (p.y - q.minY) / q.height)
-        }
         let r = i.manuale ? i.riquadro : giroScansione.versoAnteprima(i.riquadro)
-        guard elaboratore.segui(b, r) else {
-            togliRiquadro()
+        // Tra una proposta e l'altra si continua a seguire la stessa scena: non serve ricominciare.
+        var ora: CGRect?
+        if agganciato { ora = elaboratore.cambia(r) } else if elaboratore.segui(b, r, zoom: zoomScansione) { ora = r }
+        guard let ora else {
+            annulla()
             messaggio = "Qui c'è poco dettaglio per seguirti. Prova con più luce o un'altra scena."
             pulisciMessaggio(dopo: 3.5)
             return
         }
-        bersaglio = r
-        valuta(r)
+        agganciato = true
+        scelta = i
+        autoFatto = false
+        fuocoSoggetto = nil
+        if !i.manuale, let f = i.fuoco {
+            // Mette a fuoco il soggetto trovato, non il centro.
+            let p = giroScansione.versoAnteprima(CGRect(origin: f, size: .zero)).origin
+            fuocoSoggetto = CGPoint(x: (p.x - r.minX) / r.width, y: (p.y - r.minY) / r.height)
+        }
+        bersaglio = ora
+        valuta(ora)
     }
 
     /// Riquadro disegnato a mano sull'anteprima (coordinate 0...1); viene portato al rapporto scelto.
     func miraManuale(_ r: CGRect) {
-        guard let b = elaboratore.fotogramma else { return }
+        guard let (b, z) = elaboratore.fotogrammaConZoom else { return }
         let rap = formato.rapporto / 0.75       // larghezza/altezza in coordinate normalizzate
         var w = max(r.width, r.height * rap), h = w / rap
         let k = min(1, ritaglio.width / w)
@@ -421,9 +471,12 @@ final class Fotocamera {
         h *= k
         guard w > 0.08 else { return }
         let q = CGRect(x: min(1 - w, max(0, r.midX - w / 2)), y: min(1 - h, max(0, r.midY - h / 2)), width: w, height: h)
+        togliRiquadro()
         fotogrammaScansione = b
+        zoomScansione = z
+        zoomPrima = z
         giroScansione = livella.giro
-        let i = Inquadratura(riquadro: q, schema: .respiro, punti: 0, manuale: true)
+        let i = Inquadratura(riquadro: q, taglio: .stretto, punti: 0, manuale: true)
         proposte = []
         consigli = []
         evConsigliato = nil
@@ -444,6 +497,11 @@ final class Fotocamera {
         allineatoDa = nil
         autoFatto = false
         fotogrammaScansione = nil
+        agganciato = false
+        miniature = [:]
+        zoomDaFare = nil
+        zoomPrima = nil
+        turno += 1
     }
 
     func applicaEV() {
@@ -455,8 +513,10 @@ final class Fotocamera {
 
     private func muovi(_ r: CGRect, _ perso: Int) {
         guard scelta != nil else { return }
-        if perso > 24 {
-            togliRiquadro()
+        // Se il bersaglio sparisce ci si allarga un po' per ritrovarlo.
+        if perso == 10, zoomGuidato, zoomReale > zoomScansione * 1.25 { zoom(max(zoomScansione, zoomReale / 1.8), dolce: true) }
+        if perso > 34 {
+            annulla()
             messaggio = "Ho perso il riquadro. Scansiona di nuovo."
             pulisciMessaggio()
             return
@@ -471,6 +531,21 @@ final class Fotocamera {
         valuta(r)
     }
 
+    private var zoomGuidato: Bool { (UserDefaults.standard.object(forKey: "zoomAutomatico") as? Bool ?? true) && !(pro && !frontale) }
+
+    /// Se manca un soffio allo zoom di un obiettivo si usa quello: la foto è più nitida.
+    private func zoomGiusto(_ z: CGFloat) -> CGFloat {
+        let v = min(stato.zoomMax, max(stato.zoomMin, z))
+        return stato.obiettivi.map(\.zoom).first { abs(log2($0 / v)) < 0.06 } ?? v
+    }
+
+    /// Con lo zoom automatico spento lo fa chi scatta, con un tocco.
+    func zoomaSulBersaglio() {
+        guard let z = zoomDaFare else { return }
+        zoomFinoA = Date().addingTimeInterval(Double(abs(log2(z / zoomReale))) / Double(MotoreFotocamera.velocitaZoom) + 0.3)
+        zoom(z, dolce: true)
+    }
+
     private func valuta(_ r: CGRect) {
         let c = ritaglio
         let v = CGVector(dx: (r.midX - c.midX) / c.width, dy: (r.midY - c.midY) / c.height)
@@ -482,24 +557,30 @@ final class Fotocamera {
         let zoomMax = ora >= stato.zoomMax * 0.98, zoomMin = ora <= stato.zoomMin * 1.02
         allineato = centrato && ((0.93...1.07).contains(s) || (s < 0.93 && zoomMax))
 
-        let zoomAuto = (UserDefaults.standard.object(forKey: "zoomAutomatico") as? Bool ?? true) && !(pro && !frontale)
-        let puoZoomare = zoomAuto && ((s < 0.95 && !zoomMax) || (s > 1.06 && !zoomMin))
+        // Lo zoom si giudica solo quando è fermo: durante la corsa il fotogramma analizzato è già vecchio.
+        let fermo = Date() > zoomFinoA
+        let puoZoomare = zoomGuidato && ((s < 0.95 && !zoomMax) || (s > 1.06 && !zoomMin))
+        if fermo {
+            let z = zoomGiusto(ora / s)
+            zoomDaFare = pro && !frontale || allineato || abs(log2(z / ora)) < 0.10 ? nil : z
+        }
 
         if allineato { suggerimento = "Scatta" } else if centrato {
-            suggerimento = puoZoomare ? "Fermo così" : (s < 0.93 ? "Avvicinati" : "Allontanati")
+            if puoZoomare { suggerimento = "Fermo così" } else if zoomDaFare != nil { suggerimento = s < 1 ? "Zooma" : "Allarga" } else { suggerimento = s < 1 ? "Avvicinati" : "Allontanati" }
         } else {
             let u = livella.giro.versoDritto(v)
             suggerimento = abs(u.dx) >= abs(u.dy) ? (u.dx > 0 ? "Più a destra" : "Più a sinistra") : (u.dy > 0 ? "Più in basso" : "Più in alto")
         }
 
-        // Quando il centro è quasi giusto lo zoom si adatta da solo.
-        // Si calcola solo a zoom fermo: durante la corsa il fotogramma analizzato è già vecchio.
-        if puoZoomare && d < 0.17 && Date() > zoomFinoA {
-            // Se il centro è ancora un po' fuori si ingrandisce meno, per non perdere il bersaglio.
-            let quota = 1 - min(1, max(0, (d - 0.05) / 0.12)) * 0.6
-            let meta = min(stato.zoomMax, max(stato.zoomMin, ora * pow(1 / s, quota)))
-            zoomFinoA = Date().addingTimeInterval(Double(abs(log2(meta / ora))) / Double(MotoreFotocamera.velocitaZoom) + 0.3)
-            zoom(meta, dolce: true)
+        if puoZoomare && fermo {
+            // Si ingrandisce subito fin dove il riquadro resta tutto visibile, poi il resto man mano che lo centri.
+            let mezzo = max(abs(r.midX - 0.5) + r.width / 2, abs(r.midY - 0.5) + r.height / 2)
+            let k = centrato ? 1 / s : min(1 / s, 0.47 / max(0.01, mezzo))
+            if k > 1.14 || k < 0.86 || (centrato && abs(k - 1) > 0.04) {
+                let meta = centrato ? zoomGiusto(ora * k) : min(stato.zoomMax, max(stato.zoomMin, ora * k))
+                zoomFinoA = Date().addingTimeInterval(Double(abs(log2(meta / ora))) / Double(MotoreFotocamera.velocitaZoom) + 0.3)
+                zoom(meta, dolce: true)
+            }
         }
 
         if allineato {

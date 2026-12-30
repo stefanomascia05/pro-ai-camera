@@ -46,6 +46,14 @@ enum Occhio {
         return Esito(scena: scena, inquadrature: scelte, consigli: Compositore.consigli(scena, p, beccheggio: beccheggio), esposizione: Compositore.esposizione(scena))
     }
 
+    static func piccola(_ i: CGImage, lato: CGFloat) -> CGImage? {
+        let k = min(1, lato / CGFloat(max(i.width, i.height))), w = max(1, Int(CGFloat(i.width) * k)), h = max(1, Int(CGFloat(i.height) * k))
+        guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        c.interpolationQuality = .high
+        c.draw(i, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return c.makeImage()
+    }
+
     static func ritaglia(_ img: CGImage, _ r: CGRect) -> CGImage? {
         let w = CGFloat(img.width), h = CGFloat(img.height)
         return img.cropping(to: CGRect(x: r.minX * w, y: r.minY * h, width: r.width * w, height: r.height * h).integral)
@@ -126,7 +134,7 @@ enum Occhio {
         func nuca(_ t: CGRect) -> CGRect { CGRect(x: t.minX + t.width * 0.10, y: t.minY + t.height * 0.26, width: t.width * 0.80, height: t.height * 0.70) }
         for i in s.persone.indices where s.persone[i].volto == nil {
             let c = s.persone[i].corpo
-            if let t = sagome.first(where: { Compositore.iou($0.r, c) > 0.4 })?.testa, t.midX > c.minX, t.midX < c.maxX, t.minY < c.minY + c.height * 0.25 {
+            if let t = sagome.first(where: { Compositore.iou($0.r, c) > 0.4 })?.testa, abs(t.midX - c.midX) < c.width * 0.28, t.minY < c.minY + c.height * 0.25 {
                 s.persone[i].nuca = nuca(t)
             } else if c.height > c.width * s.rapporto * 2.1 {
                 // In piedi: la testa è circa un settimo e mezzo dell'altezza.

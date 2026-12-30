@@ -32,7 +32,11 @@ struct VistaFotocamera: View {
                 Spacer(minLength: 0)
                 scatto.frame(height: 88)
                 Spacer(minLength: 0)
-                barraBassa.frame(height: 56)
+                Group {
+                    if cam.proposte.count > 1 { strisciaProposte.transition(.opacity) } else { barraBassa.transition(.opacity) }
+                }
+                .frame(height: cam.proposte.count > 1 ? 68 : 56)
+                .animation(.snappy(duration: 0.3), value: cam.proposte.count > 1)
             }
         }
         .background(Color.black.ignoresSafeArea())
@@ -202,24 +206,41 @@ struct VistaFotocamera: View {
         } else if cam.disegna {
             Avviso(testo: "Trascina un dito per disegnare il riquadro")
         } else if cam.bersaglio != nil && !cam.suggerimento.isEmpty {
-            pillola(cam.suggerimento, giusto: cam.allineato)
+            pillola(cam.suggerimento, giusto: cam.allineato, zoom: cam.zoomDaFare)
         } else if cam.guida != nil {
             let s = cam.somiglianza ?? 0
             pillola(cam.somiglianza == nil ? "Metti la persona nella sagoma" : (s >= 0.82 ? "Posa giusta" : "Posa al \(Int(s * 100))%"), giusto: s >= 0.82)
         }
     }
 
-    private func pillola(_ t: String, giusto: Bool) -> some View {
-        Text(t)
-            .font(.system(size: 17, weight: .semibold))
-            .monospacedDigit()
-            .foregroundStyle(giusto ? Color.black : Color.white)
-            .padding(.horizontal, 20)
-            .frame(height: 42)
-            .background { if giusto { Capsule().fill(Tema.verde) } }
-            .vetro(in: Capsule(), tocco: false)
-            .rotationEffect(giro)
-            .animation(.none, value: t)
+    private func pillola(_ t: String, giusto: Bool, zoom: CGFloat? = nil) -> some View {
+        HStack(spacing: 10) {
+            Text(t)
+            if let zoom {
+                // Lo zoom da raggiungere si vede sempre; se quello automatico è spento, un tocco lo fa.
+                Button { cam.zoomaSulBersaglio() } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: zoom > cam.lettura.zoom ? "plus.magnifyingglass" : "minus.magnifyingglass").font(.system(size: 14, weight: .semibold))
+                        Text(Compositore.testoZoom(zoom))
+                    }
+                    .foregroundStyle(.black)
+                    .padding(.horizontal, 11).frame(height: 30)
+                    .background(Tema.accento, in: Capsule())
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Zooma a \(Compositore.testoZoom(zoom))")
+            }
+        }
+        .font(.system(size: 17, weight: .semibold))
+        .monospacedDigit()
+        .foregroundStyle(giusto ? Color.black : Color.white)
+        .padding(.leading, 20).padding(.trailing, zoom == nil ? 20 : 6)
+        .frame(height: 42)
+        .background { if giusto { Capsule().fill(Tema.verde) } }
+        .vetro(in: Capsule(), tocco: false)
+        .rotationEffect(giro)
+        .animation(.none, value: t)
     }
 
     // MARK: Zoom
@@ -461,33 +482,60 @@ struct VistaFotocamera: View {
     }
 
     private var pannelloProposte: some View {
-        HStack(spacing: 6) {
-            iconaPannello("xmark", "Togli il riquadro") { cam.togliRiquadro() }
-            VStack(alignment: .leading, spacing: 1) {
+        HStack(alignment: .top, spacing: 6) {
+            iconaPannello("xmark", "Togli il riquadro") { cam.annulla() }
+            VStack(alignment: .leading, spacing: 2) {
                 Text(cam.scelta?.titolo ?? "").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.75)
-                if let c = cam.consigli.first {
+                if let m = cam.scelta?.motivo, !m.isEmpty { Text(m).foregroundStyle(.white.opacity(0.75)).fixedSize(horizontal: false, vertical: true) }
+                if let c = cam.consigli.first, !cam.centrato {
                     if cam.evConsigliato != nil && (c.hasPrefix("Scurisci") || c.hasPrefix("Schiarisci")) {
-                        Button { cam.applicaEV() } label: { Text(c).fontWeight(.medium) }.buttonStyle(.plain).foregroundStyle(Tema.accento)
+                        Button { cam.applicaEV() } label: { Label(c, systemImage: "sun.max").fontWeight(.medium) }.buttonStyle(.plain).foregroundStyle(Tema.accento)
                     } else {
-                        Text(c).foregroundStyle(.white.opacity(0.75)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        Label(c, systemImage: "lightbulb").foregroundStyle(Tema.accento).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
             .font(.system(size: 13))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if cam.proposte.count > 1 {
-                HStack(spacing: 0) {
-                    ForEach(Array(cam.proposte.enumerated()), id: \.element.id) { i, p in
-                        Button { cam.mira(p) } label: { MiniRiquadro(p: p, acceso: cam.scelta?.id == p.id, orizzontale: cam.livella.giro.orizzontale) }
-                            .buttonStyle(Premibile())
-                            .accessibilityLabel("Proposta \(i + 1): \(p.titolo)")
-                    }
-                }
-            }
+            .labelStyle(.titleAndIcon)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .padding(.trailing, 10)
         }
         .padding(6)
-        .frame(minHeight: 60)
         .vetro(in: RoundedRectangle(cornerRadius: 26, style: .continuous), tocco: false)
+    }
+
+    /// Come verrebbe ogni proposta, con lo zoom che serve. Prende il posto delle modalità finché scegli.
+    private var strisciaProposte: some View {
+        HStack(spacing: 4) {
+            Button(action: apriLibreria) { MiniaturaUltima(foto: archivio.foto.first, inArrivo: archivio.inArrivo > 0).rotationEffect(giro) }
+                .buttonStyle(Premibile())
+                .accessibilityLabel("Le tue foto")
+            Spacer(minLength: 2)
+            ForEach(Array(cam.proposte.enumerated()), id: \.element.id) { i, p in
+                let accesa = cam.scelta?.id == p.id
+                Button { cam.mira(p) } label: {
+                    Group {
+                        if let m = cam.miniature[p.id] { Image(decorative: m, scale: 1).resizable().scaledToFit() } else { Color.white.opacity(0.14).aspectRatio(0.75, contentMode: .fit) }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay { RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(accesa ? Tema.accento : .white.opacity(0.25), lineWidth: accesa ? 2.5 : 0.5) }
+                    .overlay(alignment: .bottom) {
+                        Text(Compositore.testoZoom(p.zoom)).font(.system(size: 11, weight: .bold)).monospacedDigit()
+                            .foregroundStyle(accesa ? .black : .white)
+                            .padding(.horizontal, 6).frame(height: 17)
+                            .background(accesa ? AnyShapeStyle(Tema.accento) : AnyShapeStyle(.black.opacity(0.6)), in: Capsule())
+                            .padding(.bottom, 4)
+                    }
+                    .frame(maxWidth: 62).frame(height: 68)
+                    .rotationEffect(giro)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(Premibile())
+                .accessibilityLabel("Proposta \(i + 1): \(p.titolo), \(Compositore.testoZoom(p.zoom))")
+                .accessibilityAddTraits(accesa ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 20)
     }
 
     private func iconaPannello(_ s: String, _ n: String, accesa: Bool = false, _ a: @escaping () -> Void) -> some View {
@@ -629,25 +677,6 @@ private struct Scansione: View {
         }
         .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: false)) { su = true } }
         .allowsHitTesting(false)
-    }
-}
-
-private struct MiniRiquadro: View {
-    var p: Inquadratura
-    var acceso: Bool
-    var orizzontale: Bool
-    var body: some View {
-        let w: CGFloat = orizzontale ? 36 : 27, h: CGFloat = orizzontale ? 27 : 36
-        ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.white.opacity(acceso ? 0.28 : 0.14))
-            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .stroke(acceso ? Tema.accento : .white.opacity(0.85), lineWidth: 1.5)
-                .frame(width: max(4, p.riquadro.width * w - 5), height: max(4, p.riquadro.height * h - 5))
-                .offset(x: p.riquadro.minX * w + 2.5, y: p.riquadro.minY * h + 2.5)
-        }
-        .frame(width: w, height: h)
-        .frame(width: 42, height: 46)
-        .contentShape(Rectangle())
     }
 }
 

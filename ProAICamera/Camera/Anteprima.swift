@@ -120,7 +120,7 @@ private struct Traguardo: View {
             }
             .fill(Color.black.opacity(allineato ? 0 : 0.28), style: FillStyle(eoFill: true))
 
-            Angoli(braccio: 28, raggio: 14)
+            Angoli(braccio: min(28, riquadro.width * 0.26), raggio: min(14, riquadro.width * 0.13))
                 .stroke(colore, style: StrokeStyle(lineWidth: allineato ? 4 : 2.5, lineCap: .round, lineJoin: .round))
                 .frame(width: max(1, riquadro.width), height: max(1, riquadro.height))
                 .offset(x: riquadro.minX, y: riquadro.minY)

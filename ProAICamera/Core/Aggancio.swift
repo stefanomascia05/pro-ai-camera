@@ -5,9 +5,11 @@ import VideoToolbox
 
 /// Tiene il riquadro "incollato" alla scena mentre il telefono si muove. Il calcolo vero sta in `inseguitore.c`.
 final class Aggancio {
-    private(set) var riquadro: CGRect       // normalizzato sull'anteprima 3:4, origine in alto a sinistra
+    private var attuale: CGRect
+    var riquadro: CGRect { blocco.withLock { attuale } }       // normalizzato sull'anteprima 3:4, origine in alto a sinistra
     private(set) var perso = 0              // fotogrammi consecutivi senza riscontro
-    private let inizio: CGRect
+    private var inizio: CGRect
+    private let blocco = NSLock()
     private let motore: OpaquePointer
     private let sessione: VTPixelTransferSession
     private var ridotto: CVPixelBuffer
@@ -15,7 +17,7 @@ final class Aggancio {
     /// Dal fotogramma di partenza a quello attuale, in pixel dell'immagine ridotta (origine in alto a sinistra).
     private(set) var trasformazione = CGAffineTransform.identity
 
-    init?(fotogramma: CVPixelBuffer, riquadro: CGRect, larghezza: Int = 240, altezza: Int = 320) {
+    init?(fotogramma: CVPixelBuffer, riquadro: CGRect, zoom: CGFloat = 1, larghezza: Int = 240, altezza: Int = 320) {
         w = larghezza
         h = altezza
         var s: VTPixelTransferSession?
@@ -27,8 +29,9 @@ final class Aggancio {
         sessione = s
         ridotto = b
         motore = m
-        self.riquadro = riquadro
+        attuale = riquadro
         inizio = riquadro
+        ins_zoom(m, Float(zoom))
         guard conGrigi(fotogramma, { ins_inizia(motore, $0, $1) }) != nil, ins_punti(m) >= 8 else { return nil }
     }
 
@@ -47,18 +50,32 @@ final class Aggancio {
 
     /// Restituisce true se il riquadro è stato aggiornato.
     @discardableResult
-    func aggiorna(_ fotogramma: CVPixelBuffer) -> Bool {
+    func aggiorna(_ fotogramma: CVPixelBuffer, zoom: CGFloat = 1) -> Bool {
+        ins_zoom(motore, Float(zoom))
         var t: [Float] = [1, 0, 0, 0]
         let q = conGrigi(fotogramma) { p, passo in t.withUnsafeMutableBufferPointer { ins_aggiorna(motore, p, passo, $0.baseAddress!) } } ?? 0
         guard q > 0, t.allSatisfy(\.isFinite) else { perso += 1; return false }
         perso = 0
-        let W = CGFloat(w), H = CGFloat(h)
         let a = CGFloat(t[0]), b = CGFloat(t[1])
-        trasformazione = CGAffineTransform(a: a, b: b, c: -b, d: a, tx: CGFloat(t[2]), ty: CGFloat(t[3]))
-        let cx = inizio.midX * W, cy = inizio.midY * H
-        let x = (a * cx - b * cy + CGFloat(t[2])) / W, y = (b * cx + a * cy + CGFloat(t[3])) / H
-        let k = hypot(a, b)
-        riquadro = CGRect(x: x - inizio.width * k / 2, y: y - inizio.height * k / 2, width: inizio.width * k, height: inizio.height * k)
+        blocco.withLock {
+            trasformazione = CGAffineTransform(a: a, b: b, c: -b, d: a, tx: CGFloat(t[2]), ty: CGFloat(t[3]))
+            attuale = portato(inizio)
+        }
         return true
+    }
+
+    /// Dal fotogramma di partenza a quello attuale.
+    private func portato(_ r: CGRect) -> CGRect {
+        let W = CGFloat(w), H = CGFloat(h), c = CGPoint(x: r.midX * W, y: r.midY * H).applying(trasformazione), k = hypot(trasformazione.a, trasformazione.b)
+        return CGRect(x: c.x / W - r.width * k / 2, y: c.y / H - r.height * k / 2, width: r.width * k, height: r.height * k)
+    }
+
+    /// Passa a un altro riquadro dello stesso fotogramma di partenza, senza ricominciare a cercare.
+    func cambia(_ r: CGRect) -> CGRect {
+        blocco.withLock {
+            inizio = r
+            attuale = portato(r)
+            return attuale
+        }
     }
 }

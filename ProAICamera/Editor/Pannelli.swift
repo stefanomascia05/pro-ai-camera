@@ -663,6 +663,9 @@ struct PannelloRitaglio: View {
     @Binding var rapporto: RapportoRitaglio
     var avvisa: (String) -> Void
     @State private var cerca = false
+    @State private var trovati: [Inquadratura] = []
+    @State private var trovatiPer: CGFloat = 0
+    @State private var giroTrovati = 0
 
     var body: some View {
         VStack(spacing: 6) {
@@ -727,9 +730,17 @@ struct PannelloRitaglio: View {
         cerca = true
         let v = rapporto.valore(m.dimensione) ?? (m.ricetta.geometria.ritaglio.width * m.dimensione.width) / (m.ricetta.geometria.ritaglio.height * m.dimensione.height)
         Task {
-            if let i = await m.trovaRitaglio(v) {
+            // Toccando ancora si passa alla proposta successiva.
+            let r = m.ricetta.geometria.ritaglio
+            if let n = trovati.firstIndex(where: { Compositore.iou($0.riquadro, r) > 0.99 }), abs(trovatiPer - v) < 0.001 { giroTrovati = (n + 1) % trovati.count } else {
+                trovati = await m.trovaRitagli(v)
+                trovatiPer = v
+                giroTrovati = 0
+            }
+            if trovati.indices.contains(giroTrovati) {
+                let i = trovati[giroTrovati]
                 m.cambia { $0.geometria.ritaglio = i.riquadro }
-                avvisa(i.titolo)
+                avvisa(trovati.count > 1 ? "\(i.titolo), \(giroTrovati + 1) di \(trovati.count)" : i.titolo)
             } else { avvisa("Non trovo un ritaglio migliore") }
             cerca = false
         }

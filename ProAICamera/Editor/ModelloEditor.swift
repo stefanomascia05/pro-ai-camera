@@ -169,15 +169,18 @@ final class ModelloEditor {
     }
 
     /// Cerca il ritaglio migliore dentro la foto già scattata.
-    func trovaRitaglio(_ rapporto: CGFloat?) async -> Inquadratura? {
-        guard let base = (elaborata ?? raw)?.immagine else { return nil }
+    func trovaRitagli(_ rapporto: CGFloat?) async -> [Inquadratura] {
+        guard let base = (elaborata ?? raw)?.immagine else { return [] }
         let g = ricetta.geometria
-        return await Task.detached(priority: .userInitiated) { () -> Inquadratura? in
+        return await Task.detached(priority: .userInitiated) { () -> [Inquadratura] in
             let i = Pellicola.geometria(base, g, ignoraRitaglio: true)
             let k = min(1, 1280 / max(i.extent.width, i.extent.height))
             let p = i.transformed(by: CGAffineTransform(scaleX: k, y: k))
-            guard let cg = Pellicola.condivisa.contesto.createCGImage(p, from: p.extent.integral, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!) else { return nil }
-            return Occhio.guarda(cg, rapporto: rapporto ?? CGFloat(cg.width) / CGFloat(cg.height)).inquadrature.first
+            guard let cg = Pellicola.condivisa.contesto.createCGImage(p, from: p.extent.integral, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB)!) else { return [] }
+            var p = Compositore.Ripresa()
+            p.rapporto = rapporto ?? CGFloat(cg.width) / CGFloat(cg.height)
+            p.zoomMax = 3.5         // oltre si perde troppa risoluzione
+            return Occhio.guarda(cg, p).inquadrature
         }.value
     }
 }

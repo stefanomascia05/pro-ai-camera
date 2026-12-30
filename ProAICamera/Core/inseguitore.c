@@ -19,6 +19,7 @@ struct Inseguitore {
     int n;
     Sim daInizio;           // inizio -> chiave
     Sim ultima;             // chiave -> fotogramma precedente
+    float zoom, zoomUltima; // zoom della fotocamera adesso e all'ultimo riscontro; 0 = non si sa
     int persi;
     uint32_t caso;
 };
@@ -238,6 +239,19 @@ void ins_inizia(Inseguitore *t, const uint8_t *g, int passo) {
     trovaPunti(t);
     Sim i = {1, 0, 0, 0};
     t->daInizio = i; t->ultima = i; t->persi = 0;
+    t->zoomUltima = t->zoom;
+}
+
+void ins_zoom(Inseguitore *t, float zoom) {
+    t->zoom = zoom;
+    if (t->zoomUltima <= 0) t->zoomUltima = zoom;
+}
+
+// Ingrandisce attorno al centro dell'immagine.
+static Sim ingrandita(const Inseguitore *t, Sim s, float k) {
+    const float cx = t->w * 0.5f, cy = t->h * 0.5f;
+    Sim r = {s.a * k, s.b * k, (s.tx - cx) * k + cx, (s.ty - cy) * k + cy};
+    return r;
 }
 
 float ins_aggiorna(Inseguitore *t, const uint8_t *g, int passo, float *out) {
@@ -246,7 +260,22 @@ float ins_aggiorna(Inseguitore *t, const uint8_t *g, int passo, float *out) {
     Sim prev = t->ultima;
     float ox = 0, oy = 0;
     // Dopo una perdita si cerca su tutta l'immagine.
-    const float c = grezza(t, prev, t->persi ? 26 : 9, t->persi > 6 ? 2 : 1, &ox, &oy);
+    const int raggio = t->persi ? 26 : 9, salto = t->persi > 6 ? 2 : 1;
+    float c = grezza(t, prev, raggio, salto, &ox, &oy);
+    // Se lo zoom si è mosso si sa già quanto dev'essere cambiata la scala. Il fotogramma può essere un po' più vecchio
+    // del valore letto, quindi si provano anche le vie di mezzo.
+    const float z = t->zoom > 0 && t->zoomUltima > 0 ? t->zoom / t->zoomUltima : 1;
+    if (fabsf(z - 1) > 0.015f) {
+        static const float quote[] = {1.0f, 0.75f, 0.5f, 0.25f};
+        const Sim base = prev;
+        for (int i = 0; i < 4; i++) {
+            const Sim q = ingrandita(t, base, powf(z, quote[i]));
+            float qx = 0, qy = 0;
+            const float d = grezza(t, q, raggio, salto, &qx, &qy);
+            if (d > c) { c = d; prev = q; ox = qx; oy = qy; }
+        }
+    }
+    const Sim attesa = prev;
     if (c > 0.25f) { prev.tx += ox; prev.ty += oy; }
     float ax[MAXP], ay[MAXP], bx[MAXP], by[MAXP]; int n = 0, visibili = 0;
     Sim s = prev; int buoni = 0;
@@ -271,10 +300,10 @@ float ins_aggiorna(Inseguitore *t, const uint8_t *g, int passo, float *out) {
     float serve = buoni > 30 ? 0.35f : 0.55f;
     // Un salto grande deve essere molto convincente.
     float ux, uy, vx, vy;
-    app(t->ultima, t->w * 0.5f, t->h * 0.5f, &ux, &uy); app(s, t->w * 0.5f, t->h * 0.5f, &vx, &vy);
+    app(attesa, t->w * 0.5f, t->h * 0.5f, &ux, &uy); app(s, t->w * 0.5f, t->h * 0.5f, &vx, &vy);
     if (hypotf(ux - vx, uy - vy) > t->w * 0.12f && serve < 0.80f) serve = 0.80f;
     if (grezza(t, s, 0, 1, &z0, &z1) < serve) { t->persi++; return 0; }
-    t->persi = 0; t->ultima = s;
+    t->persi = 0; t->ultima = s; t->zoomUltima = t->zoom;
     const Sim tot = componi(s, t->daInizio);
     out[0] = tot.a; out[1] = tot.b; out[2] = tot.tx; out[3] = tot.ty;
     // Se la scena è cambiata abbastanza, questo fotogramma diventa il nuovo riferimento.

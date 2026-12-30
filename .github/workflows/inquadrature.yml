@@ -3,7 +3,7 @@ name: Prova inquadrature
 # Fa ragionare il compositore su molte foto vere e pubblica i fogli nel ramo "prova-inquadrature".
 on:
   push:
-    branches: [main, inquadrature]
+    branches: [main]
     paths: ["ProAICamera/Core/Compositore.swift", "ProAICamera/Core/Occhio.swift", "tools/inquadra/**", ".github/workflows/inquadrature.yml"]
   workflow_dispatch:
     inputs:

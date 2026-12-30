@@ -12,7 +12,7 @@ final class FotocameraFinta {
         s.pronta = true
         s.obiettivi = [Obiettivo(etichetta: ",5", zoom: 0.5, tipo: .builtInUltraWideCamera), Obiettivo(etichetta: "1", zoom: 1, tipo: .builtInWideAngleCamera),
                        Obiettivo(etichetta: "2", zoom: 2, tipo: .builtInWideAngleCamera), Obiettivo(etichetta: "5", zoom: 5, tipo: .builtInTelephotoCamera)]
-        s.zoomMin = 1
+        s.zoomMin = 0.5
         s.zoomMax = 10
         s.haFlash = true
         s.manuale = true
@@ -21,7 +21,7 @@ final class FotocameraFinta {
     }()
 
     private(set) var immagine: CGImage?
-    @ObservationIgnored var suFotogramma: ((CVPixelBuffer) -> Void)?
+    @ObservationIgnored var suFotogramma: ((CVPixelBuffer, CGFloat) -> Void)?
     @ObservationIgnored private var scena: CIImage?
     @ObservationIgnored private var orologio: Timer?
     @ObservationIgnored private var centro = CGPoint(x: 0.5, y: 0.5)
@@ -42,7 +42,7 @@ final class FotocameraFinta {
         }
     }
     func ferma() { orologio?.invalidate(); orologio = nil }
-    func zoom(_ z: CGFloat) { voluto = max(1, z) }
+    func zoom(_ z: CGFloat) { voluto = min(10, max(0.5, z)) }
 
     /// Sposta la "scena" come farebbe chi muove il telefono; valori in frazioni dell'inquadratura.
     func sposta(_ v: CGVector) {
@@ -54,7 +54,7 @@ final class FotocameraFinta {
 
     private var finestra: CGRect {
         guard let e = scena?.extent else { return .zero }
-        let h = min(e.height, e.width / 0.75) * 0.92 / fattore, w = h * 0.75
+        let h = min(e.height, e.width / 0.75) * 0.46 / fattore, w = h * 0.75
         let x = min(e.width - w, max(0, centro.x * e.width - w / 2)), y = min(e.height - h, max(0, centro.y * e.height - h / 2))
         return CGRect(x: x, y: y, width: w, height: h)
     }
@@ -62,12 +62,13 @@ final class FotocameraFinta {
     private func passo() {
         guard let scena, !occupata else { return }
         occupata = true
-        fattore += (voluto - fattore) * 0.25
+        fattore += (voluto - fattore) * 0.45
+        if abs(voluto - fattore) < 0.004 * voluto { fattore = voluto }
         let f = finestra
         // Disegna su un'altra coda e solo se l'inquadratura cambia: i Mac delle prove sono lenti e l'app deve restare libera.
         let nuova = f != ultima
         ultima = f
-        let s = suFotogramma, contesto = contesto
+        let s = suFotogramma, contesto = contesto, z = fattore
         coda.async { [weak self] in
             var b: CVPixelBuffer?
             CVPixelBufferCreate(nil, 1080, 1440, kCVPixelFormatType_32BGRA, [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &b)
@@ -77,7 +78,7 @@ final class FotocameraFinta {
                 let img = scena.cropped(to: f).transformed(by: CGAffineTransform(translationX: -f.minX, y: -f.minY)).transformed(by: CGAffineTransform(scaleX: k, y: k))
                 contesto.render(img, to: b)
                 if nuova { cg = contesto.createCGImage(img, from: CGRect(x: 0, y: 0, width: 1080, height: 1440)) }
-                s?(b)
+                s?(b, z)
             }
             let fatta = cg
             Task { @MainActor in

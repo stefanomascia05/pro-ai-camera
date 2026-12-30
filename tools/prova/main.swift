@@ -173,63 +173,6 @@ do {
     griglia(celle, colonne: 7, cella: CGSize(width: 330, height: 400), "cornici.jpg")
 }
 
-// 5. Inquadrature
-for f in foto {
-    let img = carica(f)
-    let W = img.width, H = img.height
-    let c = tela(W * 3, H)
-    for (k, rap) in [CGFloat(0.75), 0.8, 1.5].enumerated() {
-        let t0 = Date()
-        let e = Occhio.guarda(img, rapporto: rap)
-        let ms = Int(Date().timeIntervalSince(t0) * 1000)
-        c.draw(img, in: CGRect(x: k * W, y: 0, width: W, height: H))
-        let col = [CGColor(srgbRed: 0.3, green: 1, blue: 0.5, alpha: 1), CGColor(srgbRed: 1, green: 0.75, blue: 0.2, alpha: 1), CGColor(srgbRed: 0.4, green: 0.7, blue: 1, alpha: 1)]
-        for (i, q) in e.inquadrature.enumerated().reversed() {
-            let r = q.riquadro
-            c.setStrokeColor(col[i]); c.setLineWidth(i == 0 ? 9 : 4)
-            c.stroke(CGRect(x: CGFloat(k * W) + r.minX * CGFloat(W), y: (1 - r.maxY) * CGFloat(H), width: r.width * CGFloat(W), height: r.height * CGFloat(H)))
-        }
-        print(f, rap, ms, "ms", e.inquadrature.map { "\($0.titolo) \(String(format: "%.2f", $0.punti))" }, "consigli", e.consigli)
-        if k == 0 {
-            let s = e.scena
-            print("   volti", s.volti.count, "corpi", s.corpi.count, "animali", s.animali, "musi", s.musi, "sagome", s.sagome, "oggetti", s.oggetti, "attenzione", s.attenzione.count, "mappa", s.mappa?.w ?? 0, "orizzonte", s.orizzonte ?? -1, "incl", s.inclinazione, "luma", s.lumaMedia, "bruciati", s.bruciati, s.parole)
-        }
-    }
-    let mini = tela(W * 3 / 2, H / 2)
-    mini.interpolationQuality = .high
-    mini.draw(c.makeImage()!, in: CGRect(x: 0, y: 0, width: W * 3 / 2, height: H / 2))
-    salva(mini.makeImage()!, "inquadrature-\(f)")
-}
-
-// 6. Compositore con persone (scena costruita a mano)
-do {
-    func persona(_ volto: CGRect, _ corpo: CGRect?, sguardo: CGFloat = 0) -> Scena {
-        var s = Scena(); s.volti = [volto]; s.corpi = corpo.map { [$0] } ?? []; s.sguardo = sguardo; return s
-    }
-    let casi: [(String, Scena)] = [
-        ("figura intera", persona(CGRect(x: 0.46, y: 0.22, width: 0.07, height: 0.055), CGRect(x: 0.38, y: 0.18, width: 0.24, height: 0.66))),
-        ("busto, guarda a destra", persona(CGRect(x: 0.42, y: 0.3, width: 0.16, height: 0.13), CGRect(x: 0.28, y: 0.24, width: 0.44, height: 0.76), sguardo: 0.8)),
-        ("volto grande", persona(CGRect(x: 0.3, y: 0.3, width: 0.36, height: 0.30), nil)),
-        ("gruppo", { var s = Scena(); s.volti = [CGRect(x: 0.2, y: 0.35, width: 0.1, height: 0.08), CGRect(x: 0.45, y: 0.33, width: 0.1, height: 0.08), CGRect(x: 0.68, y: 0.36, width: 0.1, height: 0.08)]; s.corpi = [CGRect(x: 0.12, y: 0.32, width: 0.25, height: 0.6), CGRect(x: 0.38, y: 0.3, width: 0.25, height: 0.62), CGRect(x: 0.61, y: 0.33, width: 0.25, height: 0.6)]; return s }()),
-    ]
-    let c = tela(300 * casi.count, 430)
-    for (i, (n, s)) in casi.enumerated() {
-        let m = Compositore.migliori(Compositore.candidati(s, rapporto: 0.8), quante: 3)
-        let o = CGRect(x: CGFloat(i) * 300 + 6, y: 28, width: 288, height: 384)
-        func R(_ r: CGRect) -> CGRect { CGRect(x: o.minX + r.minX * o.width, y: o.minY + (1 - r.maxY) * o.height, width: r.width * o.width, height: r.height * o.height) }
-        c.setFillColor(CGColor(gray: 0.2, alpha: 1)); c.fill(o)
-        c.setFillColor(CGColor(gray: 0.45, alpha: 1)); s.corpi.forEach { c.fill(R($0)) }
-        c.setFillColor(CGColor(gray: 0.85, alpha: 1)); s.volti.forEach { c.fillEllipse(in: R($0)) }
-        for (j, q) in m.enumerated().reversed() {
-            c.setStrokeColor([CGColor(srgbRed: 0.3, green: 1, blue: 0.5, alpha: 1), CGColor(srgbRed: 1, green: 0.75, blue: 0.2, alpha: 1), CGColor(srgbRed: 0.4, green: 0.7, blue: 1, alpha: 1)][j]); c.setLineWidth(j == 0 ? 4 : 2)
-            c.stroke(R(q.riquadro))
-        }
-        Pellicola.scrivi(c, n, font: "HelveticaNeue", corpo: 14, colore: CGColor(gray: 0.9, alpha: 1), x: o.minX, y: 8)
-        print("compositore", n, m.map { "\($0.titolo) \(String(format: "%.2f", $0.punti)) \($0.riquadro)" })
-    }
-    salva(c.makeImage()!, "compositore.jpg")
-}
-
 // 7. Aggancio: finestra 3:4 che si muove e ingrandisce sopra una foto
 func buffer(_ img: CGImage, _ r: CGRect) -> CVPixelBuffer {
     var b: CVPixelBuffer?
