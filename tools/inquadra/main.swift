@@ -62,7 +62,7 @@ for u in foto {
     c.setLineDash(phase: 0, lengths: [])
     for (i, q) in e.inquadrature.enumerated().reversed() { c.setStrokeColor(colori[i]); c.setLineWidth(i == 0 ? 3 : 2); c.stroke(R(q.riquadro)) }
     let nome = u.deletingPathExtension().lastPathComponent
-    scrivi(c, nome + (e.consigli.isEmpty ? "" : ": " + e.consigli.joined(separator: ". ")), 6, 9, 11, CGColor(gray: 0.8, alpha: 1))
+    scrivi(c, nome + (e.consigli.isEmpty ? "" : ": " + e.consigli.joined(separator: ". ")), 6, H + 20, 12, CGColor(gray: 0.8, alpha: 1))
     var x = w + 14
     for (i, q) in e.inquadrature.enumerated() {
         guard let t = Occhio.ritaglia(img, q.riquadro) else { continue }
@@ -74,7 +74,7 @@ for u in foto {
     }
     righe.append(c.makeImage()!)
     if righe.count == 5 { chiudiPagina() }
-    print(nome, "\(ms) ms", "persone", s.persone.map { "viso \($0.volto.map { String(format: "%.2f", $0.height) } ?? "-") corpo \(String(format: "%.2f", $0.corpo.height)) anche \($0.anche.map { String(format: "%.2f", $0) } ?? "-")" },
+    print(nome, "\(ms) ms", "persone", s.persone.map { "\($0.volto == nil ? "nuca" : "viso") \($0.viso.map { String(format: "%.2f", $0.height) } ?? "-") corpo \(String(format: "%.2f", $0.corpo.height)) anche \($0.anche.map { String(format: "%.2f", $0) } ?? "-")" },
           "animali", s.animali.count, "musi", s.musi.count, "sagome", s.sagome.count, "oggetti", s.oggetti.count, "orizzonte", s.orizzonte.map { String(format: "%.2f", $0) } ?? "-",
           "simmetria", s.simmetria.map { String(format: "%.2f@%.2f", $0.forza, $0.x) } ?? "-", s.parole.prefix(5))
     print("    ", e.inquadrature.map { "\($0.taglio.rawValue) \(String(format: "%.2f", $0.punti)) z\(String(format: "%.1f", Compositore.zoom($0.riquadro, p, immagine: s.rapporto)))" }.joined(separator: " | "))

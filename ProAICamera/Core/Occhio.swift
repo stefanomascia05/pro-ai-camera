@@ -25,7 +25,7 @@ enum Occhio {
         let scena = analizza(immagine)
         var c = Compositore.candidati(scena, p)
         // Le più promettenti, già diverse tra loro, passano dal modello estetico di Vision.
-        let provini = Compositore.migliori(c, quante: giudizi, p, minimo: 1.3)
+        let provini = Compositore.migliori(c, quante: giudizi, p, minimo: 1.3, finestre: 8)
         let voti = provini.map { q in ritaglia(immagine, q.riquadro).flatMap { estetica($0) }.map(Double.init) }
         let buoni = voti.compactMap { $0 }
         if buoni.count > 2 {
@@ -37,7 +37,8 @@ enum Occhio {
                 return n
             }
         } else { c = provini }
-        let scelte = Compositore.migliori(c, quante: quante, p).map { i in
+        let soggetti = c.contains { !$0.taglio.finestra && $0.soggetto >= 0 }
+        let scelte = Compositore.migliori(c, quante: quante, p, finestre: soggetti ? 2 : 3).map { i in
             var n = i
             n.motivo = i.taglio.motivo
             return n
@@ -97,10 +98,11 @@ enum Occhio {
         let visi = (volti.results ?? []).filter { $0.confidence > 0.5 }.map { (r: gira($0.boundingBox).intersection(unita), yaw: $0.yaw?.doubleValue ?? 0) }
             .filter { !$0.r.isNull && $0.r.height > 0.012 }
         let figure = (corpi.results ?? []).filter { $0.confidence > 0.5 }.map { gira($0.boundingBox).intersection(unita) }.filter { !$0.isNull && $0.height > 0.05 }
+        let ritagli = sagome.results?.first.map { sagomeDettagliate($0.instanceMask, s.rapporto) } ?? []
+        s.sagome = ritagli.map(\.r)
         s.persone = persone(visi, figure, scheletri.results ?? [])
         s.animali = (animali.results ?? []).map { gira($0.boundingBox).intersection(unita) }.filter { !$0.isNull }
         s.oggetti = (oggetti.results?.first?.salientObjects ?? []).map { gira($0.boundingBox).intersection(unita) }.filter { !$0.isNull && $0.width * $0.height > 0.004 }
-        if let m = sagome.results?.first { s.sagome = riquadri(m.instanceMask) }
         s.musi = (musi.results ?? []).compactMap { muso($0) }
         if let a = attenzione.results?.first {
             s.mappa = mappa(a.pixelBuffer)
@@ -108,7 +110,8 @@ enum Occhio {
         if let o = orizzonte.results?.first {
             s.inclinazione = -Double(o.angle) * 180 / .pi
         }
-        s.parole = (classi.results ?? []).filter { $0.confidence > 0.35 }.prefix(8).map(\.identifier)
+        s.parole = (classi.results ?? []).filter { $0.confidence > 0.35 }.prefix(12).map(\.identifier)
+        completa(&s, ritagli)
         luce(img, &s)
         s.orizzonte = lineaOrizzonte(img, s)
         if let g = grigi(img, lato: 144) {
@@ -116,6 +119,30 @@ enum Occhio {
             s.simmetria = simmetria(g)
         }
         return s
+    }
+
+    /// Vision riconosce bene chi guarda in camera e gli animali domestici: per chi è di spalle e per il resto ci aiutano le sagome.
+    private static func completa(_ s: inout Scena, _ sagome: [(r: CGRect, testa: CGRect?)]) {
+        func nuca(_ t: CGRect) -> CGRect { CGRect(x: t.minX + t.width * 0.10, y: t.minY + t.height * 0.26, width: t.width * 0.80, height: t.height * 0.70) }
+        for i in s.persone.indices where s.persone[i].volto == nil {
+            let c = s.persone[i].corpo
+            if let t = sagome.first(where: { Compositore.iou($0.r, c) > 0.4 })?.testa, t.midX > c.minX, t.midX < c.maxX, t.minY < c.minY + c.height * 0.25 {
+                s.persone[i].nuca = nuca(t)
+            } else if c.height > c.width * s.rapporto * 2.1 {
+                // In piedi: la testa è circa un settimo e mezzo dell'altezza.
+                let h = c.height / 7.5, w = h * 0.78 / s.rapporto
+                s.persone[i].nuca = nuca(CGRect(x: c.midX - w / 2, y: c.minY, width: w, height: h))
+            }
+        }
+        let umane: Set<String> = ["people", "adult", "child", "baby", "teen", "crowd", "clothing", "hat", "headgear", "jacket", "lifejacket"]
+        if s.persone.isEmpty, s.animali.isEmpty, !umane.isDisjoint(with: s.parole), !s.parole.contains("animal") {
+            for q in sagome where q.r.height > q.r.width * s.rapporto * 0.85 && q.r.height > 0.15 {
+                if let t = q.testa { s.persone.append(Persona(volto: nil, nuca: nuca(t), corpo: q.r)) }
+            }
+        }
+        if s.animali.isEmpty, s.persone.isEmpty, s.parole.contains("animal"), let q = sagome.map(\.r).max(by: { $0.width * $0.height < $1.width * $1.height }), q.width * q.height > 0.02 {
+            s.animali = [q]
+        }
     }
 
     /// Mette insieme viso, corpo e scheletro della stessa persona.
@@ -194,24 +221,44 @@ enum Occhio {
     }
 
     /// Rettangoli delle sagome in primo piano: molto più precisi della salienza.
-    private static func riquadri(_ b: CVPixelBuffer) -> [CGRect] {
+    /// Per ognuna cerca anche la testa: la parte in alto, più stretta, sopra le spalle.
+    private static func sagomeDettagliate(_ b: CVPixelBuffer, _ rapporto: CGFloat) -> [(r: CGRect, testa: CGRect?)] {
         CVPixelBufferLockBaseAddress(b, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(b, .readOnly) }
         guard CVPixelBufferGetPixelFormatType(b) == kCVPixelFormatType_OneComponent8, let p = CVPixelBufferGetBaseAddress(b) else { return [] }
         let w = CVPixelBufferGetWidth(b), h = CVPixelBufferGetHeight(b), riga = CVPixelBufferGetBytesPerRow(b)
-        var lim: [UInt8: (x0: Int, y0: Int, x1: Int, y1: Int, n: Int)] = [:]
+        struct Riga { var x0 = Int.max, x1 = -1, n = 0 }
+        var righe: [UInt8: [Riga]] = [:]
         let q = p.assumingMemoryBound(to: UInt8.self)
         for y in 0..<h {
             for x in 0..<w {
                 let v = q[y * riga + x]
                 guard v != 0 else { continue }
-                var l = lim[v] ?? (x, y, x, y, 0)
-                l.x0 = min(l.x0, x); l.x1 = max(l.x1, x); l.y0 = min(l.y0, y); l.y1 = max(l.y1, y); l.n += 1
-                lim[v] = l
+                righe[v, default: [Riga](repeating: Riga(), count: h)][y].n += 1
+                righe[v]![y].x0 = min(righe[v]![y].x0, x)
+                righe[v]![y].x1 = max(righe[v]![y].x1, x)
             }
         }
-        return lim.values.filter { $0.n > w * h / 250 }.map {
-            CGRect(x: CGFloat($0.x0) / CGFloat(w), y: CGFloat($0.y0) / CGFloat(h), width: CGFloat($0.x1 - $0.x0 + 1) / CGFloat(w), height: CGFloat($0.y1 - $0.y0 + 1) / CGFloat(h))
+        func rett(_ x0: Int, _ y0: Int, _ x1: Int, _ y1: Int) -> CGRect {
+            CGRect(x: CGFloat(x0) / CGFloat(w), y: CGFloat(y0) / CGFloat(h), width: CGFloat(x1 - x0 + 1) / CGFloat(w), height: CGFloat(y1 - y0 + 1) / CGFloat(h))
+        }
+        return righe.values.compactMap { l in
+            // Righe con pochi pixel sono sbavature.
+            let massimo = l.map(\.n).max() ?? 0
+            let piene = l.indices.filter { l[$0].n > max(1, massimo / 25) }
+            guard l.reduce(0, { $0 + $1.n }) > w * h / 250, let y0 = piene.first, let y1 = piene.last else { return nil }
+            let r = rett(piene.map { l[$0].x0 }.min()!, y0, piene.map { l[$0].x1 }.max()!, y1)
+            var testa: CGRect?
+            if let spalle = piene.first(where: { Double(l[$0].n) > 0.70 * Double(massimo) }), spalle - y0 > h / 40, spalle < y0 + (y1 - y0) * 6 / 10 {
+                // La parte larga della testa sta nella metà alta di quello che c'è sopra le spalle.
+                let zona = piene.filter { $0 < y0 + (spalle - y0) * 6 / 10 }
+                if let x0 = zona.map({ l[$0].x0 }).min(), let x1 = zona.map({ l[$0].x1 }).max() {
+                    let t = rett(x0, y0, x1, y0 + (spalle - y0) * 85 / 100)
+                    let forma = t.height / (t.width * rapporto)
+                    if forma > 0.75, forma < 2.2 { testa = t }
+                }
+            }
+            return (r, testa)
         }
     }
 
