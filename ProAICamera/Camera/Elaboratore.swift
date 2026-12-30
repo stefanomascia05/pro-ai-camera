@@ -86,7 +86,7 @@ final class Elaboratore: @unchecked Sendable {
     private var tela: Disegnatore?
     private var lunga: ((CVPixelBuffer) -> CIImage?)?
 
-    var suRiquadro: (@Sendable (CGRect, Int) -> Void)?
+    var suRiquadro: (@Sendable (CGRect, Int, CGFloat) -> Void)?
     var suPosa: (@Sendable (Double?) -> Void)?
     var suIstogramma: (@Sendable ([Float]) -> Void)?
 
@@ -100,8 +100,8 @@ final class Elaboratore: @unchecked Sendable {
         blocco.withLock { aggancio = a }
         return a != nil
     }
-    /// Cambia riquadro nella stessa scansione; restituisce dove si trova adesso.
-    func cambia(_ r: CGRect) -> CGRect? { blocco.withLock { aggancio }?.cambia(r) }
+    /// Cambia riquadro nella stessa scansione; restituisce dove si trova adesso e a che zoom.
+    func cambia(_ r: CGRect) -> (CGRect, CGFloat)? { blocco.withLock { aggancio }.map { ($0.cambia(r), $0.zoom) } }
     func lascia() { blocco.withLock { aggancio = nil } }
     func guida(_ p: Posa?, specchio: Bool, exif: CGImagePropertyOrientation) {
         blocco.withLock { posa = p.map { ($0, specchio, exif) } }
@@ -140,7 +140,7 @@ final class Elaboratore: @unchecked Sendable {
         if let a, n % 2 == 0 {
             a.aggiorna(b, zoom: zoom)
             // Nel frattempo il riquadro può essere stato tolto o sostituito.
-            if blocco.withLock({ aggancio === a }) { suRiquadro?(a.riquadro, a.perso) }
+            if blocco.withLock({ aggancio === a }) { suRiquadro?(a.riquadro, a.perso, a.zoom) }
         }
         if let p, n % 5 == 0 {
             suPosa?(ConfrontoPosa.confronta(p.posa, specchio: p.specchio, ConfrontoPosa.persone(b, p.exif)))

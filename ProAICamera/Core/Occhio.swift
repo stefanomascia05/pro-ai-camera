@@ -38,7 +38,10 @@ enum Occhio {
             }
         } else { c = provini }
         let soggetti = !Compositore.interessi(scena, vista: p.vista).isEmpty
-        let scelte = Compositore.migliori(c, quante: quante, p, finestre: soggetti ? 2 : 3).map { i in
+        var idee = Compositore.migliori(c, quante: quante, p, finestre: soggetti ? 2 : 3)
+        // Meglio qualche alternativa meno forte che non avere scelta.
+        if idee.count < 3 { idee = Compositore.migliori(c, quante: 3, p, minimo: 1.6, finestre: 2) }
+        let scelte = idee.map { i in
             var n = i
             n.motivo = i.taglio.motivo
             return n

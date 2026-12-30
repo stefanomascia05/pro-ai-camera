@@ -151,7 +151,7 @@ final class ProveUI: XCTestCase {
             diario("proposte: \(nomi)")
             verifica(nomi.count >= 3, "almeno tre proposte")
             verifica(Set(nomi.map { $0.components(separatedBy: ", ").dropFirst().joined(separator: ",") }).count >= 3, "zoom diversi")
-            for (i, n) in nomi.enumerated() { tocca(bottone(n), n); pausa(4); scatto("\(foto)-\(i + 1)") }
+            for (i, n) in nomi.enumerated() { tocca(bottone(n), n); pausa(9); scatto("\(foto)-\(i + 1)") }
             tocca(bottone("Togli il riquadro"), "togli"); pausa(3); scatto("\(foto)-dopo")
         }
     }

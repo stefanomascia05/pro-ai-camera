@@ -9,6 +9,9 @@ final class Aggancio {
     var riquadro: CGRect { blocco.withLock { attuale } }       // normalizzato sull'anteprima 3:4, origine in alto a sinistra
     private(set) var perso = 0              // fotogrammi consecutivi senza riscontro
     private var inizio: CGRect
+    private var zoomAttuale: CGFloat
+    /// Zoom del fotogramma a cui si riferisce il riquadro.
+    var zoom: CGFloat { blocco.withLock { zoomAttuale } }
     private let blocco = NSLock()
     private let motore: OpaquePointer
     private let sessione: VTPixelTransferSession
@@ -31,6 +34,7 @@ final class Aggancio {
         motore = m
         attuale = riquadro
         inizio = riquadro
+        zoomAttuale = zoom
         ins_zoom(m, Float(zoom))
         guard conGrigi(fotogramma, { ins_inizia(motore, $0, $1) }) != nil, ins_punti(m) >= 8 else { return nil }
     }
@@ -60,6 +64,7 @@ final class Aggancio {
         blocco.withLock {
             trasformazione = CGAffineTransform(a: a, b: b, c: -b, d: a, tx: CGFloat(t[2]), ty: CGFloat(t[3]))
             attuale = portato(inizio)
+            zoomAttuale = zoom
         }
         return true
     }

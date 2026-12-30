@@ -215,13 +215,13 @@ struct VistaFotocamera: View {
 
     private func pillola(_ t: String, giusto: Bool, zoom: CGFloat? = nil) -> some View {
         HStack(spacing: 10) {
-            Text(t)
+            Text(t).fixedSize()
             if let zoom {
                 // Lo zoom da raggiungere si vede sempre; se quello automatico è spento, un tocco lo fa.
                 Button { cam.zoomaSulBersaglio() } label: {
                     HStack(spacing: 4) {
                         Image(systemName: zoom > cam.lettura.zoom ? "plus.magnifyingglass" : "minus.magnifyingglass").font(.system(size: 14, weight: .semibold))
-                        Text(Compositore.testoZoom(zoom))
+                        Text(Compositore.testoZoom(zoom)).fixedSize()
                     }
                     .foregroundStyle(.black)
                     .padding(.horizontal, 11).frame(height: 30)
@@ -643,6 +643,7 @@ struct VistaFotocamera: View {
             try? await Task.sleep(for: .seconds(3))
             switch p {
             case "guarda", "allinea":
+                while cam.elaboratore.fotogramma == nil { try? await Task.sleep(for: .milliseconds(300)) }
                 cam.guarda()
                 guard p == "allinea" else { return }
                 // Muove la scena finché il punto entra nell'anello, come farebbe una persona.

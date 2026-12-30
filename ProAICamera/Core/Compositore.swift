@@ -168,8 +168,9 @@ enum Taglio: String, Codable, CaseIterable {
         case .figuraIntera, .ambientato, .riempi, .diLato: return 0.88
         case .muso, .animaleIntero, .simmetrico: return 0.84
         case .primissimoPiano, .pianoAmericano: return 0.78
-        case .dettaglio, .panorama, .cieloAmpio, .primoTerreno: return 0.74
+        case .panorama, .cieloAmpio, .primoTerreno: return 0.74
         case .minimale, .stretto, .occhi: return 0.68
+        case .dettaglio: return 0.60
         }
     }
     fileprivate var diPersona: Bool { [.primissimoPiano, .primoPiano, .mezzoBusto, .pianoAmericano, .figuraIntera, .ambientato, .occhi, .insieme, .visi].contains(self) }
@@ -650,7 +651,6 @@ enum Compositore {
             if g.tipo == .animale, b < -18 { c.append("Scendi all'altezza dei suoi occhi") }
             if g.tipo == .oggetto, cibo(s), b > -65, b < -20 { c.append("Prova anche dall'alto, col telefono piatto") }
         }
-        if s.orizzonte != nil, area(g?.rect ?? .zero) < 0.25, abs(s.inclinazione) > 2, abs(s.inclinazione) < 15 { c.append("Raddrizza l'orizzonte") }
         // Una scena larga in verticale perde i lati, e viceversa.
         if let g, g.tipo != .persona {
             let lungo = Double(g.rect.width * s.rapporto / g.rect.height)

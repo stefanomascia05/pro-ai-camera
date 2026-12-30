@@ -201,7 +201,7 @@ final class Fotocamera {
         motore.suLettura = { [weak self] l in if self?.lettura != l { self?.lettura = l } }
         let e = elaboratore
         motore.suFotogramma = { [weak motore] in e.arriva($0, zoom: motore?.zoomAttuale ?? 1) }
-        e.suRiquadro = { r, perso in Task { @MainActor [weak self] in self?.muovi(r, perso) } }
+        e.suRiquadro = { r, perso, z in Task { @MainActor [weak self] in self?.muovi(r, perso, z) } }
         e.suPosa = { v in Task { @MainActor [weak self] in self?.confrontata(v) } }
         e.suIstogramma = { v in Task { @MainActor [weak self] in self?.istogramma = v } }
         #if targetEnvironment(simulator)
@@ -413,20 +413,22 @@ final class Fotocamera {
             proposte = esito.inquadrature
             miniature = mini
             consigli = esito.consigli
+            if abs(livella.rollio) > 2.5 && abs(livella.rollio) < 18 { consigli.append("Raddrizza il telefono") }
             evConsigliato = esito.esposizione
             mira(migliore)
         }
     }
 
     private func attendiZoom(_ z: CGFloat) async {
-        let fine = Date().addingTimeInterval(3)
-        while Date() < fine, abs(log2(zoomReale / z)) > 0.02 { try? await Task.sleep(for: .milliseconds(30)) }
-        // Il passaggio da un obiettivo all'altro e l'esposizione hanno bisogno di un attimo.
         #if targetEnvironment(simulator)
-        try? await Task.sleep(for: .milliseconds(900))
+        let massimo = 30.0
         #else
-        try? await Task.sleep(for: .milliseconds(320))
+        let massimo = 3.0
         #endif
+        let fine = Date().addingTimeInterval(massimo)
+        while Date() < fine, abs(log2((elaboratore.fotogrammaConZoom?.1 ?? 0.01) / z)) > 0.02 { try? await Task.sleep(for: .milliseconds(30)) }
+        // Il passaggio da un obiettivo all'altro e l'esposizione hanno bisogno di un attimo.
+        try? await Task.sleep(for: .milliseconds(320))
     }
 
     /// Toglie le proposte e torna allo zoom di prima.
@@ -440,8 +442,8 @@ final class Fotocamera {
         guard let b = fotogrammaScansione else { return }
         let r = i.manuale ? i.riquadro : giroScansione.versoAnteprima(i.riquadro)
         // Tra una proposta e l'altra si continua a seguire la stessa scena: non serve ricominciare.
-        var ora: CGRect?
-        if agganciato { ora = elaboratore.cambia(r) } else if elaboratore.segui(b, r, zoom: zoomScansione) { ora = r }
+        var ora: (CGRect, CGFloat)?
+        if agganciato { ora = elaboratore.cambia(r) } else if elaboratore.segui(b, r, zoom: zoomScansione) { ora = (r, zoomScansione) }
         guard let ora else {
             annulla()
             messaggio = "Qui c'è poco dettaglio per seguirti. Prova con più luce o un'altra scena."
@@ -457,8 +459,8 @@ final class Fotocamera {
             let p = giroScansione.versoAnteprima(CGRect(origin: f, size: .zero)).origin
             fuocoSoggetto = CGPoint(x: (p.x - r.minX) / r.width, y: (p.y - r.minY) / r.height)
         }
-        bersaglio = ora
-        valuta(ora)
+        bersaglio = ora.0
+        valuta(ora.0, ora.1)
     }
 
     /// Riquadro disegnato a mano sull'anteprima (coordinate 0...1); viene portato al rapporto scelto.
@@ -511,10 +513,10 @@ final class Fotocamera {
         consigli.removeAll { $0.hasPrefix("Scurisci") || $0.hasPrefix("Schiarisci") }
     }
 
-    private func muovi(_ r: CGRect, _ perso: Int) {
+    private func muovi(_ r: CGRect, _ perso: Int, _ zoom: CGFloat) {
         guard scelta != nil else { return }
         // Se il bersaglio sparisce ci si allarga un po' per ritrovarlo.
-        if perso == 10, zoomGuidato, zoomReale > zoomScansione * 1.25 { zoom(max(zoomScansione, zoomReale / 1.8), dolce: true) }
+        if perso == 10, zoomGuidato, zoomReale > zoomScansione * 1.25 { self.zoom(max(zoomScansione, zoomReale / 1.8), dolce: true) }
         if perso > 34 {
             annulla()
             messaggio = "Ho perso il riquadro. Scansiona di nuovo."
@@ -528,7 +530,7 @@ final class Fotocamera {
             bersaglio = CGRect(x: b.minX + (r.minX - b.minX) * k, y: b.minY + (r.minY - b.minY) * k,
                                width: b.width + (r.width - b.width) * k, height: b.height + (r.height - b.height) * k)
         } else { bersaglio = r }
-        valuta(r)
+        valuta(r, zoom)
     }
 
     private var zoomGuidato: Bool { (UserDefaults.standard.object(forKey: "zoomAutomatico") as? Bool ?? true) && !(pro && !frontale) }
@@ -546,19 +548,19 @@ final class Fotocamera {
         zoom(z, dolce: true)
     }
 
-    private func valuta(_ r: CGRect) {
+    /// `ora` è lo zoom del fotogramma in cui è stato trovato il riquadro.
+    private func valuta(_ r: CGRect, _ ora: CGFloat) {
         let c = ritaglio
         let v = CGVector(dx: (r.midX - c.midX) / c.width, dy: (r.midY - c.midY) / c.height)
         let s = r.width / c.width
         let d = hypot(v.dx, v.dy)
         let eraCentrato = centrato, eraAllineato = allineato
         centrato = d < (eraCentrato ? 0.065 : 0.045)
-        let ora = zoomReale
         let zoomMax = ora >= stato.zoomMax * 0.98, zoomMin = ora <= stato.zoomMin * 1.02
         allineato = centrato && ((0.93...1.07).contains(s) || (s < 0.93 && zoomMax))
 
-        // Lo zoom si giudica solo quando è fermo: durante la corsa il fotogramma analizzato è già vecchio.
-        let fermo = Date() > zoomFinoA
+        // Lo zoom si muove di nuovo solo quando la corsa è finita e i fotogrammi l'hanno raggiunta.
+        let fermo = Date() > zoomFinoA && abs(log2(ora / zoomReale)) < 0.03
         let puoZoomare = zoomGuidato && ((s < 0.95 && !zoomMax) || (s > 1.06 && !zoomMin))
         if fermo {
             let z = zoomGiusto(ora / s)
