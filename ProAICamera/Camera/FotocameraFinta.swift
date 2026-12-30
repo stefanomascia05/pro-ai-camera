@@ -62,8 +62,9 @@ final class FotocameraFinta {
     private func passo() {
         guard let scena, !occupata else { return }
         occupata = true
-        fattore += (voluto - fattore) * 0.45
-        if abs(voluto - fattore) < 0.004 * voluto { fattore = voluto }
+        // Stessa velocità dello zoom vero: 2,2 raddoppi al secondo.
+        let passo = CGFloat(2.2 / 8), manca = log2(voluto / fattore)
+        fattore = abs(manca) <= passo ? voluto : fattore * pow(2, manca > 0 ? passo : -passo)
         let f = finestra
         // Disegna su un'altra coda e solo se l'inquadratura cambia: i Mac delle prove sono lenti e l'app deve restare libera.
         let nuova = f != ultima

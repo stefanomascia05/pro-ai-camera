@@ -137,7 +137,12 @@ final class Elaboratore: @unchecked Sendable {
             return
         }
         if r != nil { mostra(CIImage(cvPixelBuffer: b)) }
-        if let a, n % 2 == 0 {
+        #if targetEnvironment(simulator)
+        let ogni = 1        // la fotocamera finta va già piano
+        #else
+        let ogni = 2
+        #endif
+        if let a, n % ogni == 0 {
             a.aggiorna(b, zoom: zoom)
             // Nel frattempo il riquadro può essere stato tolto o sostituito.
             if blocco.withLock({ aggancio === a }) { suRiquadro?(a.riquadro, a.perso, a.zoom) }

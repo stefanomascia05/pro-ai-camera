@@ -91,11 +91,13 @@ static void trovaPunti(Inseguitore *t) {
 }
 
 // Correlazione normalizzata al livello più piccolo: corregge gli spostamenti bruschi.
-static float grezza(const Inseguitore *t, Sim s, int raggio, int salto, float *ox, float *oy) {
-    const int l = LIV - 1; const float k = 1.0f / (1 << l);
+static float grezzaA(const Inseguitore *t, Sim s, int l, int raggio, int salto, float *ox, float *oy) {
+    const float k = 1.0f / (1 << l);
     const Img *c = &t->chiave[l], *o = &t->ora[l];
     float best = -2;
-    static const int P = 2;
+    // Ingrandendo resta in vista solo il centro: si aspettano meno punti e si prendono più fitti.
+    const float scala2 = s.a * s.a + s.b * s.b, attesi = scala2 > 1 ? 1 / scala2 : 1;
+    const int P = l < LIV - 1 ? 3 : (scala2 > 2 ? 1 : 2);
     int cap = (c->w / P + 1) * (c->h / P + 1);
     float *vx = malloc(sizeof(float) * cap * 3); if (!vx) return -2;
     float *vy = vx + cap, *vv = vy + cap; int n = 0;
@@ -111,16 +113,17 @@ static float grezza(const Inseguitore *t, Sim s, int raggio, int salto, float *o
             float a = vv[i], b = o->p[(size_t)y * o->w + x];
             sa += a; sb += b; saa += a * a; sbb += b * b; sab += a * b; m++;
         }
-        if (m < n / 4 || m < 60) continue;
+        if (m < n * attesi * 0.25f || m < 50) continue;
         double va = saa - sa * sa / m, vb = sbb - sb * sb / m;
         if (va < 1 || vb < 1) continue;
         float c1 = (float)((sab - sa * sb / m) / sqrt(va * vb));
-        c1 -= 0.0006f * sqrtf((float)(dx * dx + dy * dy)) + 0.10f * (1 - (float)m / n);
+        c1 -= 0.0006f * sqrtf((float)(dx * dx + dy * dy)) + 0.10f * fmaxf(0, 1 - (float)m / (n * attesi));
         if (c1 > best) { best = c1; *ox = dx / k; *oy = dy / k; }
     }
     free(vx);
     return best;
 }
+static float grezza(const Inseguitore *t, Sim s, int raggio, int salto, float *ox, float *oy) { return grezzaA(t, s, LIV - 1, raggio, salto, ox, oy); }
 
 // Lucas-Kanade di un punto, con la finestra già deformata secondo la similitudine prevista.
 static int segui(const Inseguitore *t, Sim s, float px, float py, float *ux, float *uy) {
@@ -254,6 +257,34 @@ static Sim ingrandita(const Inseguitore *t, Sim s, float k) {
     return r;
 }
 
+// Questo fotogramma diventa il nuovo riferimento.
+static int nuovaChiave(Inseguitore *t, Sim tot) {
+    for (int l = 0; l < LIV; l++) { Img x = t->chiave[l]; t->chiave[l] = t->ora[l]; t->ora[l] = x; }
+    const int prima = t->n;
+    trovaPunti(t);
+    if (t->n < 8 && prima >= 8) {           // zona senza dettagli: si torna al riferimento di prima
+        for (int l = 0; l < LIV; l++) { Img x = t->chiave[l]; t->chiave[l] = t->ora[l]; t->ora[l] = x; }
+        trovaPunti(t);
+        return 0;
+    }
+    t->daInizio = tot;
+    Sim i = {1, 0, 0, 0}; t->ultima = i;
+    return 1;
+}
+
+// Se tra un riscontro e l'altro lo zoom ha fatto un salto grande i singoli punti non bastano più: si allinea l'immagine
+// intera con la scala che si conosce già e si riparte da qui.
+static float riparti(Inseguitore *t, Sim s, float c, float z, float *out) {
+    if (c < 0.62f || fabsf(logf(z)) < 0.12f) { t->persi++; return 0; }
+    float ox = 0, oy = 0;
+    if (grezzaA(t, s, LIV - 2, 3, 1, &ox, &oy) > 0.5f) { s.tx += ox; s.ty += oy; }
+    const Sim tot = componi(s, t->daInizio);
+    if (!nuovaChiave(t, tot)) { t->persi++; return 0; }
+    t->persi = 0; t->zoomUltima = t->zoom;
+    out[0] = tot.a; out[1] = tot.b; out[2] = tot.tx; out[3] = tot.ty;
+    return 0.3f;
+}
+
 float ins_aggiorna(Inseguitore *t, const uint8_t *g, int passo, float *out) {
     piramide(t, t->ora, g, passo);
     if (t->n < 8) return 0;
@@ -294,7 +325,7 @@ float ins_aggiorna(Inseguitore *t, const uint8_t *g, int passo, float *out) {
         buoni = b; s = r;
         if (cambio < 0.02f && giro == 0) break;
     }
-    if (buoni < 8 || buoni < visibili * 0.30f) { t->persi++; return 0; }
+    if (buoni < 8 || buoni < visibili * 0.30f) return riparti(t, prev, c, z, out);
     // Controprova sull'insieme: scarta le corrispondenze che tornano nei singoli punti ma non nell'immagine.
     float z0, z1;
     float serve = buoni > 30 ? 0.35f : 0.55f;
@@ -302,23 +333,14 @@ float ins_aggiorna(Inseguitore *t, const uint8_t *g, int passo, float *out) {
     float ux, uy, vx, vy;
     app(attesa, t->w * 0.5f, t->h * 0.5f, &ux, &uy); app(s, t->w * 0.5f, t->h * 0.5f, &vx, &vy);
     if (hypotf(ux - vx, uy - vy) > t->w * 0.12f && serve < 0.80f) serve = 0.80f;
-    if (grezza(t, s, 0, 1, &z0, &z1) < serve) { t->persi++; return 0; }
+    if (grezza(t, s, 0, 1, &z0, &z1) < serve) return riparti(t, prev, c, z, out);
     t->persi = 0; t->ultima = s; t->zoomUltima = t->zoom;
     const Sim tot = componi(s, t->daInizio);
     out[0] = tot.a; out[1] = tot.b; out[2] = tot.tx; out[3] = tot.ty;
     // Se la scena è cambiata abbastanza, questo fotogramma diventa il nuovo riferimento.
     const float sc = sqrtf(s.a * s.a + s.b * s.b);
     if (sc > 1.22f || sc < 0.82f || fabsf(s.b) > 0.20f || visibili < t->n * 0.62f || buoni < 16) {
-        for (int l = 0; l < LIV; l++) { Img x = t->chiave[l]; t->chiave[l] = t->ora[l]; t->ora[l] = x; }
-        const int prima = t->n;
-        trovaPunti(t);
-        if (t->n < 8 && prima >= 8) {           // zona senza dettagli: si torna al riferimento di prima
-            for (int l = 0; l < LIV; l++) { Img x = t->chiave[l]; t->chiave[l] = t->ora[l]; t->ora[l] = x; }
-            trovaPunti(t);
-        } else {
-            t->daInizio = tot;
-            Sim i = {1, 0, 0, 0}; t->ultima = i;
-        }
+        nuovaChiave(t, tot);
     }
     const float q = (float)buoni / (visibili > 0 ? visibili : 1);
     return q > 1 ? 1 : q;
