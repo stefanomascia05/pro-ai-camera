@@ -35,8 +35,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/out"
       - name: Compila
         run: |
+          # Se la compilazione si pianta (di solito dura 3-6 minuti), annota cosa stava facendo e la ferma.
+          ( sleep 840; ps -Ao pid,etime,%cpu,command | grep -E "swift-frontend|metal|actool" | grep -v grep | cut -c1-600 > "$RUNNER_TEMP/out/bloccata.txt"
+            P=$(pgrep -f "swift-frontend" | head -1); [ -n "$P" ] && sudo sample "$P" 3 -mayDie -file "$RUNNER_TEMP/out/campione.txt" > /dev/null 2>&1
+            tail -c 3000 xcodebuild.log >> "$RUNNER_TEMP/out/bloccata.txt"; pkill xcodebuild; pkill swift-frontend ) & GUARDIA=$!
           xcodebuild -project $PROGETTO.xcodeproj -scheme $PROGETTO -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= build > xcodebuild.log 2>&1 && S=0 || S=$?
+          kill $GUARDIA 2> /dev/null || true
           grep -E "error:|warning: (var|unused|main actor|call to)|BUILD (SUCCEEDED|FAILED)" xcodebuild.log | sort -u > "$RUNNER_TEMP/out/errori.txt" || true
           cat "$RUNNER_TEMP/out/errori.txt"
           exit $S
