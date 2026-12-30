@@ -1,33 +1,44 @@
 import Foundation
 import CoreGraphics
 
-// Il "compositore" non vede l'immagine: riceve quello che Vision ha trovato e sceglie i ritagli migliori.
-// Tutte le coordinate sono normalizzate 0...1 con origine in alto a sinistra, sull'immagine dritta.
+// Il "compositore" ragiona come un fotografo: per ogni cosa interessante della scena immagina più scatti
+// (primo piano, figura intera, dettaglio, soggetto piccolo nel posto...), li giudica e ne tiene pochi e diversi.
+// Non vede l'immagine: riceve quello che Vision ha trovato. Le coordinate sono normalizzate 0...1 con origine
+// in alto a sinistra, sull'immagine dritta.
 
 enum TipoSoggetto: String, Codable {
     case persona, gruppo, animale, oggetto, scena
 }
 
+/// Una persona con i punti che servono a tagliarla bene (altezze 0...1, nil se non si vedono).
+struct Persona {
+    var volto: CGRect?
+    var corpo: CGRect
+    var sguardo: CGFloat = 0                // -1 guarda a sinistra, +1 a destra
+    var anche: CGFloat?
+    var ginocchia: CGFloat?
+    var caviglie: CGFloat?
+}
+
 struct Scena {
     var rapporto: CGFloat = 0.75            // larghezza / altezza dell'immagine
-    var volti: [CGRect] = []
-    var corpi: [CGRect] = []
+    var persone: [Persona] = []
     var animali: [CGRect] = []
-    var oggetti: [CGRect] = []              // salienza per oggetti
-    var sagome: [CGRect] = []               // soggetti ritagliati dallo sfondo
     var musi: [CGRect] = []
-    var attenzione: [CGRect] = []
-    var sguardo: CGFloat = 0                // -1 guarda a sinistra, +1 a destra
+    var sagome: [CGRect] = []               // soggetti ritagliati dallo sfondo
+    var oggetti: [CGRect] = []              // salienza per oggetti
     var orizzonte: CGFloat? = nil           // altezza 0...1
     var inclinazione: Double = 0            // gradi, positivo = pende a destra
-    var mappa: Mappa? = nil
+    var simmetria: (x: CGFloat, forza: Double)? = nil
+    var mappa: Mappa? = nil                 // dove cade lo sguardo
+    var trama: Mappa? = nil                 // dove ci sono dettagli fini
     var parole: [String] = []
     var lumaMedia: Double = 0.45
     var lumaSoggetto: Double? = nil
     var bruciati: Double = 0                // quota di pixel quasi bianchi
 }
 
-/// Mappa di salienza a bassa risoluzione, con somme cumulative per calcolare in fretta la massa in un rettangolo.
+/// Mappa a bassa risoluzione, con somme cumulative per calcolare in fretta la massa in un rettangolo.
 struct Mappa {
     let w: Int, h: Int
     private(set) var cumulata: [Double]
@@ -56,6 +67,9 @@ struct Mappa {
         return (cumulata[y1 * k + x1] - cumulata[y0 * k + x1] - cumulata[y1 * k + x0] + cumulata[y0 * k + x0]) / totale
     }
 
+    /// Quante volte più della media è piena la zona.
+    func densita(_ r: CGRect) -> Double { massa(r) / max(1e-6, Double(r.width * r.height)) }
+
     var baricentro: CGPoint {
         var sx = 0.0, sy = 0.0
         for y in 0..<h {
@@ -69,89 +83,116 @@ struct Mappa {
     }
 }
 
-enum Schema: String, Codable {
-    case terziSinistra, terziDestra, centro, primoPiano, figuraIntera, respiro, cieloAmpio, primoTerreno, tutto
+/// I tipi di scatto che sa immaginare.
+enum Taglio: String, Codable, CaseIterable {
+    case primissimoPiano, primoPiano, mezzoBusto, pianoAmericano, figuraIntera, ambientato
+    case insieme, muso, ritratto, animaleIntero
+    case riempi, diLato, dettaglio, minimale, simmetrico
+    case panorama, cieloAmpio, primoTerreno, stretto
 
     var titolo: String {
         switch self {
-        case .terziSinistra: return "Soggetto sul terzo sinistro"
-        case .terziDestra: return "Soggetto sul terzo destro"
-        case .centro: return "Soggetto al centro"
+        case .primissimoPiano: return "Primissimo piano"
         case .primoPiano: return "Primo piano"
+        case .mezzoBusto: return "Mezzo busto"
+        case .pianoAmericano: return "Piano americano"
         case .figuraIntera: return "Figura intera"
-        case .respiro: return "Spazio attorno al soggetto"
-        case .cieloAmpio: return "Orizzonte basso, più cielo"
-        case .primoTerreno: return "Orizzonte alto, più terra"
-        case .tutto: return "Scena intera"
+        case .ambientato: return "Persona nel posto"
+        case .insieme: return "Tutti insieme"
+        case .muso: return "Solo il muso"
+        case .ritratto: return "Ritratto"
+        case .animaleIntero: return "Tutto intero"
+        case .riempi: return "Riempi la foto"
+        case .diLato: return "Soggetto di lato"
+        case .dettaglio: return "Dettaglio"
+        case .minimale: return "Piccolo nel vuoto"
+        case .simmetrico: return "Simmetrica"
+        case .panorama: return "Panorama"
+        case .cieloAmpio: return "Più cielo"
+        case .primoTerreno: return "Più terra"
+        case .stretto: return "Taglio stretto"
         }
     }
+
+    var motivo: String {
+        switch self {
+        case .primissimoPiano: return "Solo il viso, con gli occhi in alto"
+        case .primoPiano: return "Viso e spalle, sfondo più semplice"
+        case .mezzoBusto: return "Taglio alla vita, il più naturale"
+        case .pianoAmericano: return "Taglio a metà coscia, mai alle ginocchia"
+        case .figuraIntera: return "Dalla testa ai piedi, con un po' d'aria"
+        case .ambientato: return "Piccola nella scena: racconta il luogo"
+        case .insieme: return "Tutti dentro, senza spazio sprecato"
+        case .muso: return "Occhi e naso riempiono la foto"
+        case .ritratto: return "Testa e petto, occhi in primo piano"
+        case .animaleIntero: return "Dalla coda alle orecchie"
+        case .riempi: return "Il soggetto occupa quasi tutto"
+        case .diLato: return "Su un terzo, con spazio dall'altra parte"
+        case .dettaglio: return "Il particolare più interessante"
+        case .minimale: return "Tanto vuoto attorno: lo fa risaltare"
+        case .simmetrico: return "Asse perfettamente al centro"
+        case .panorama: return "Tutta la scena, in equilibrio"
+        case .cieloAmpio: return "Orizzonte basso: il cielo è protagonista"
+        case .primoTerreno: return "Orizzonte alto: conta quello che hai davanti"
+        case .stretto: return "Toglie il superfluo e avvicina i piani"
+        }
+    }
+
+    /// Quanto è forte in partenza, a parità di tutto il resto.
+    fileprivate var forza: Double {
+        switch self {
+        case .primoPiano: return 1.00
+        case .mezzoBusto, .insieme, .ritratto: return 0.95
+        case .figuraIntera, .ambientato, .riempi, .diLato: return 0.88
+        case .muso, .animaleIntero, .simmetrico: return 0.84
+        case .primissimoPiano, .pianoAmericano: return 0.78
+        case .dettaglio, .panorama, .cieloAmpio, .primoTerreno: return 0.74
+        case .minimale, .stretto: return 0.68
+        }
+    }
+    fileprivate var diPersona: Bool { [.primissimoPiano, .primoPiano, .mezzoBusto, .pianoAmericano, .figuraIntera, .ambientato, .insieme].contains(self) }
 }
 
 struct Inquadratura: Identifiable, Equatable {
     var id = UUID()
     var riquadro: CGRect
-    var schema: Schema
+    var taglio: Taglio
     var punti: Double
     var manuale = false
-    var titolo: String { manuale ? "Il tuo riquadro" : schema.titolo }
-    /// Quanto ingrandire rispetto al ritaglio pieno con lo stesso rapporto.
-    func ingrandimento(pieno: CGRect) -> CGFloat { pieno.width / max(0.01, riquadro.width) }
+    var soggetto = -1                       // quale interesse riguarda
+    var motivo = ""
+    var titolo: String { manuale ? "Il tuo riquadro" : taglio.titolo }
 }
 
-struct Soggetto {
+/// Una cosa che vale la pena fotografare.
+struct Interesse {
     var rect: CGRect
-    var fuoco: CGPoint          // dove deve cadere l'attenzione (occhi, muso, centro)
+    var fuoco: CGPoint                      // dove deve cadere l'attenzione (occhi, muso, centro)
     var tipo: TipoSoggetto
-    var volto: CGRect?
+    var volto: CGRect? = nil
+    var persona: Persona? = nil
+    var peso: Double = 0.5
 }
 
 enum Compositore {
-    static func soggetto(_ s: Scena) -> Soggetto? {
-        func unione(_ r: [CGRect]) -> CGRect { r.dropFirst().reduce(r[0]) { $0.union($1) } }
-        func area(_ r: CGRect) -> CGFloat { r.width * r.height }
+    /// Cosa sa il compositore di com'è fatta la ripresa.
+    struct Ripresa {
+        var rapporto: CGFloat = 0.75                                    // larghezza / altezza della foto finale
+        var vista = CGRect(x: 0, y: 0, width: 1, height: 1)             // quello che stavi inquadrando, dentro l'immagine analizzata
+        var zoom: CGFloat = 1                                           // zoom mostrato quando l'immagine è stata presa
+        var zoomMax: CGFloat = 15
+        var lenti: [CGFloat] = [1]                                      // zoom a cui la qualità è piena
+    }
 
-        if !s.volti.isEmpty || !s.corpi.isEmpty {
-            let voltoMax = s.volti.max { area($0) < area($1) }
-            // I volti piccolissimi sullo sfondo non contano.
-            let volti = s.volti.filter { area($0) > area(voltoMax!) * 0.22 }
-            let corpoMax = s.corpi.max { area($0) < area($1) }
-            let corpi = s.corpi.filter { area($0) > area(corpoMax!) * 0.25 }
-            var tutto = (volti + corpi).isEmpty ? CGRect(x: 0.3, y: 0.3, width: 0.4, height: 0.4) : unione(volti + corpi)
-            if corpi.isEmpty, let v = voltoMax {
-                // Solo il volto: si stima il busto.
-                tutto = unione(volti.map { CGRect(x: $0.midX - $0.width * 1.15, y: $0.minY - $0.height * 0.35, width: $0.width * 2.3, height: $0.height * 2.9) })
-                    .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
-                if tutto.isNull { tutto = v }
-            }
-            let fuoco: CGPoint
-            if !volti.isEmpty {
-                let u = unione(volti)
-                fuoco = CGPoint(x: u.midX, y: u.minY + u.height * 0.42)
-            } else {
-                fuoco = CGPoint(x: tutto.midX, y: tutto.minY + tutto.height * 0.14)
-            }
-            let quanti = max(volti.count, corpi.count)
-            return Soggetto(rect: tutto, fuoco: fuoco, tipo: quanti > 1 ? .gruppo : .persona, volto: volti.isEmpty ? nil : unione(volti))
-        }
-        if let a = s.animali.max(by: { area($0) < area($1) }) {
-            let m = s.musi.first { a.intersects($0) && $0.height > a.height * 0.12 }
-            let f = m.map { CGPoint(x: $0.midX, y: $0.midY) } ?? CGPoint(x: a.midX, y: a.minY + a.height * 0.36)
-            return Soggetto(rect: a, fuoco: f, tipo: .animale, volto: m)
-        }
-        // Tra le sagome conta quella che attira di più lo sguardo; se sono vicine si prendono insieme.
-        if !s.sagome.isEmpty {
-            func peso(_ r: CGRect) -> Double { (s.mappa?.massa(r) ?? 0) + Double(area(r)) * 0.5 }
-            let prima = s.sagome.max { peso($0) < peso($1) }!
-            let tutte = unione(s.sagome.filter { peso($0) > peso(prima) * 0.45 && $0.insetBy(dx: -0.06, dy: -0.06).intersects(prima) })
-            if area(tutte) < 0.80 { return Soggetto(rect: tutte, fuoco: CGPoint(x: tutte.midX, y: tutte.midY), tipo: .oggetto, volto: nil) }
-        }
-        if let o = s.oggetti.max(by: { area($0) < area($1) }), area(o) < 0.72 {
-            return Soggetto(rect: o, fuoco: CGPoint(x: o.midX, y: o.midY), tipo: .oggetto, volto: nil)
-        }
-        if let t = s.attenzione.max(by: { area($0) < area($1) }), area(t) < 0.45 {
-            return Soggetto(rect: t, fuoco: CGPoint(x: t.midX, y: t.midY), tipo: .oggetto, volto: nil)
-        }
-        return nil
+    private static let unita = CGRect(x: 0, y: 0, width: 1, height: 1)
+    private static func area(_ r: CGRect) -> CGFloat { r.isNull ? 0 : r.width * r.height }
+    private static func unione(_ r: [CGRect]) -> CGRect { r.dropFirst().reduce(r[0]) { $0.union($1) } }
+    private static func campana(_ x: Double, _ centro: Double, _ larghezza: Double) -> Double { exp(-pow((x - centro) / larghezza, 2)) }
+    private static func coperto(_ r: CGRect, da q: CGRect) -> Double { Double(area(r.intersection(q)) / max(1e-9, area(r))) }
+
+    static func iou(_ a: CGRect, _ b: CGRect) -> CGFloat {
+        let i = area(a.intersection(b))
+        return i / max(1e-9, area(a) + area(b) - i)
     }
 
     /// Il ritaglio più grande con il rapporto richiesto, centrato.
@@ -160,187 +201,385 @@ enum Compositore {
         return CGRect(x: (1 - w) / 2, y: (1 - h) / 2, width: w, height: h)
     }
 
-    static func candidati(_ s: Scena, rapporto: CGFloat) -> [Inquadratura] {
-        let base = pieno(rapporto: rapporto, immagine: s.rapporto)
-        let sog = soggetto(s)
-        var out: [Inquadratura] = []
-        let scale: [CGFloat] = [1, 0.88, 0.78, 0.68, 0.6, 0.52, 0.45, 0.38, 0.32]
-        let fuoco = sog?.fuoco ?? s.mappa?.baricentro ?? CGPoint(x: 0.5, y: 0.5)
-        let ancoreX: [CGFloat] = [1 / 3.0, 0.382, 0.5, 0.618, 2 / 3.0]
-        var ancoreY: [CGFloat] = sog?.volto != nil || sog?.tipo == .persona ? [0.27, 1 / 3.0, 0.42] : [1 / 3.0, 0.5, 0.56, 2 / 3.0]
-        if sog == nil { ancoreY = [1 / 3.0, 0.5, 2 / 3.0] }
-        var visti = Set<String>()
-        for k in scale {
-            let w = base.width * k, h = base.height * k
-            var origini: [CGPoint] = []
-            for ax in ancoreX {
-                for ay in ancoreY { origini.append(CGPoint(x: fuoco.x - w * ax, y: fuoco.y - h * ay)) }
-                if let o = s.orizzonte {
-                    for ay in [1 / 3.0, 2 / 3.0, 0.75] as [CGFloat] { origini.append(CGPoint(x: fuoco.x - w * ax, y: o - h * ay)) }
-                }
+    /// Zoom che serve per ottenere quel riquadro.
+    static func zoom(_ r: CGRect, _ p: Ripresa, immagine: CGFloat) -> CGFloat { p.zoom * pieno(rapporto: p.rapporto, immagine: immagine).width / max(0.01, r.width) }
+
+    // MARK: Che cosa c'è di interessante
+
+    static func interessi(_ s: Scena, vista: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)) -> [Interesse] {
+        var out: [Interesse] = []
+        func pesa(_ r: CGRect, _ base: Double) -> Double {
+            // Quello che stavi già guardando conta di più, ma non è l'unica possibilità.
+            let c = CGPoint(x: r.midX, y: r.midY)
+            let d = hypot(Double((c.x - vista.midX) / vista.width), Double((c.y - vista.midY) / vista.height))
+            return base + 0.45 * (s.mappa?.massa(r) ?? 0.3) + 0.25 * min(1, Double(area(r)) * 5) + 0.40 * campana(d, 0, 0.55)
+        }
+
+        // Persone: chi è molto più piccolo della più grande sta sullo sfondo.
+        func altezza(_ p: Persona) -> CGFloat { max(p.corpo.height, (p.volto?.height ?? 0) * 5) }
+        let massima = s.persone.map(altezza).max() ?? 0
+        let persone = s.persone.filter { altezza($0) > massima * 0.42 && altezza($0) > 0.05 }.sorted { altezza($0) > altezza($1) }
+        func occhi(_ p: Persona) -> CGPoint {
+            if let v = p.volto { return CGPoint(x: v.midX, y: v.minY + v.height * 0.42) }
+            return CGPoint(x: p.corpo.midX, y: p.corpo.minY + p.corpo.height * 0.09)
+        }
+        if persone.count > 1 {
+            // Il gruppo è fatto da chi sta abbastanza vicino agli altri.
+            var gruppo = [persone[0]]
+            for p in persone.dropFirst() {
+                let u = unione(gruppo.map(\.corpo))
+                if u.insetBy(dx: -p.corpo.width * 1.3, dy: -0.1).intersects(p.corpo) { gruppo.append(p) }
             }
-            if let r = sog?.rect {
-                // Centrato sull'intero soggetto, non solo sul punto di fuoco.
-                origini.append(CGPoint(x: r.midX - w / 2, y: r.midY - h / 2))
-                origini.append(CGPoint(x: r.midX - w / 2, y: r.maxY + h * 0.06 - h))
-            }
-            for o in origini {
-                let r = CGRect(x: min(1 - w, max(0, o.x)), y: min(1 - h, max(0, o.y)), width: w, height: h)
-                let chiave = "\(Int(r.minX * 200)),\(Int(r.minY * 200)),\(Int(w * 200))"
-                guard visti.insert(chiave).inserted else { continue }
-                let (p, schema) = valuta(r, scala: k, scena: s, soggetto: sog)
-                out.append(Inquadratura(riquadro: r, schema: schema, punti: p))
+            if gruppo.count > 1 {
+                let r = unione(gruppo.map(\.corpo) + gruppo.compactMap(\.volto))
+                let e = gruppo.map(occhi)
+                let v = gruppo.compactMap(\.volto)
+                out.append(Interesse(rect: r, fuoco: CGPoint(x: r.midX, y: e.map(\.y).reduce(0, +) / CGFloat(e.count)), tipo: .gruppo,
+                                     volto: v.isEmpty ? nil : unione(v), persona: nil, peso: pesa(r, 0.80)))
             }
         }
-        return out.sorted { $0.punti > $1.punti }
+        for p in persone.prefix(3) {
+            let r = p.volto.map { p.corpo.union($0) } ?? p.corpo
+            out.append(Interesse(rect: r, fuoco: occhi(p), tipo: .persona, volto: p.volto, persona: p, peso: pesa(r, persone.count > 1 ? 0.50 : 0.75)))
+        }
+        for a in s.animali.sorted(by: { area($0) > area($1) }).prefix(3) where area(a) > 0.004 {
+            let m = s.musi.first { coperto($0, da: a.insetBy(dx: -0.03, dy: -0.03)) > 0.6 && $0.height > a.height * 0.12 }
+            let f = m.map { CGPoint(x: $0.midX, y: $0.minY + $0.height * 0.42) } ?? CGPoint(x: a.midX, y: a.minY + a.height * 0.30)
+            out.append(Interesse(rect: a, fuoco: f, tipo: .animale, volto: m, peso: pesa(a, 0.62)))
+        }
+        // Oggetti: prima le sagome, più precise, poi la salienza. Niente doppioni.
+        for (elenco, base) in [(s.sagome, 0.42), (s.oggetti, 0.30)] {
+            for r in elenco.sorted(by: { area($0) > area($1) }).prefix(5) where area(r) > 0.003 && area(r) < 0.88 {
+                if out.contains(where: { iou($0.rect, r) > 0.35 || coperto(r, da: $0.rect) > 0.75 }) { continue }
+                out.append(Interesse(rect: r, fuoco: CGPoint(x: r.midX, y: r.midY), tipo: .oggetto, peso: pesa(r, base)))
+            }
+        }
+        return Array(out.sorted { $0.peso > $1.peso }.prefix(6))
     }
 
-    /// Prende le migliori, evitando doppioni troppo simili.
-    static func migliori(_ c: [Inquadratura], quante: Int) -> [Inquadratura] {
-        var scelte: [Inquadratura] = []
-        let ordinate = c.sorted { $0.punti > $1.punti }
-        for i in ordinate {
-            if let prima = ordinate.first, quante <= 3, i.punti < prima.punti - 1.7 { break }     // meglio poche che brutte
-            if scelte.contains(where: { iou($0.riquadro, i.riquadro) > 0.62 || ($0.schema == i.schema && iou($0.riquadro, i.riquadro) > 0.45) }) { continue }
-            scelte.append(i)
-            if scelte.count == quante { break }
+    /// Il soggetto principale, per fuoco e consigli.
+    static func soggetto(_ s: Scena) -> Interesse? { interessi(s).first }
+
+    // MARK: Gli scatti possibili
+
+    /// Un'idea prima di essere sistemata: altezza del riquadro e punti in cui può cadere il fuoco.
+    private struct Idea {
+        var taglio: Taglio
+        var altezza: CGFloat
+        var punto: CGPoint                  // punto della scena da posizionare
+        var x: [CGFloat]                    // dove metterlo nella foto, 0...1
+        var y: [CGFloat]
+    }
+
+    private static func idee(_ g: Interesse, _ s: Scena, kx: CGFloat) -> [Idea] {
+        var out: [Idea] = []
+        let terzi: [CGFloat] = [1 / 3.0, 2 / 3.0]
+        let r = g.rect, c = CGPoint(x: r.midX, y: r.midY)
+        /// Altezza che contiene `q` lasciandogli la quota indicata in entrambe le direzioni.
+        func conTiene(_ q: CGRect, _ quota: CGFloat, _ quotaX: CGFloat? = nil) -> CGFloat { max(q.height / quota, q.width / (quotaX ?? quota) / kx) }
+        /// Chi guarda di lato ha bisogno di spazio davanti agli occhi.
+        func lato(_ sguardo: CGFloat) -> [CGFloat] { sguardo > 0.25 ? [1 / 3.0] : (sguardo < -0.25 ? [2 / 3.0] : [1 / 3.0, 0.5, 2 / 3.0]) }
+
+        switch g.tipo {
+        case .persona:
+            let p = g.persona, gu = p?.sguardo ?? 0
+            let corpo = p?.corpo ?? r
+            let stretto: [CGFloat] = [0.5 - 0.10 * max(-1, min(1, gu))]
+            if let v = g.volto {
+                let testa = min(v.minY - v.height * 0.32, corpo.minY)
+                out.append(Idea(taglio: .primissimoPiano, altezza: v.height / 0.50, punto: g.fuoco, x: stretto, y: [0.40, 0.44]))
+                out.append(Idea(taglio: .primoPiano, altezza: v.height / 0.29, punto: g.fuoco, x: stretto, y: [0.36, 0.40]))
+                // Vita e metà coscia dallo scheletro; se non c'è si stimano dal viso.
+                let vita = p?.anche.map { $0 - ($0 - v.maxY) * 0.12 } ?? (v.minY + v.height * 4.0)
+                if vita < min(0.99, corpo.maxY + 0.02), vita > v.maxY + v.height {
+                    let h = (vita - testa) / 0.91
+                    out.append(Idea(taglio: .mezzoBusto, altezza: h, punto: CGPoint(x: g.fuoco.x, y: vita), x: lato(gu), y: [1.0]))
+                }
+                if let a = p?.anche, let k = p?.ginocchia, k < 0.99 {
+                    let coscia = a + (k - a) * 0.50
+                    out.append(Idea(taglio: .pianoAmericano, altezza: (coscia - testa) / 0.92, punto: CGPoint(x: g.fuoco.x, y: coscia), x: lato(gu), y: [1.0]))
+                }
+            }
+            let alta = corpo.height
+            let intera = corpo.maxY < 0.985 && (g.volto.map { alta > $0.height * 3.6 } ?? (corpo.height > corpo.width * 1.2 * s.rapporto))
+            if intera {
+                out.append(Idea(taglio: .figuraIntera, altezza: conTiene(corpo, 0.80), punto: CGPoint(x: corpo.midX, y: corpo.maxY), x: lato(gu), y: [0.92]))
+                out.append(Idea(taglio: .ambientato, altezza: alta / 0.42, punto: CGPoint(x: corpo.midX, y: corpo.maxY), x: gu > 0.25 ? [1 / 3.0] : (gu < -0.25 ? [2 / 3.0] : terzi), y: [0.80, 0.88]))
+            } else if let v = g.volto {
+                out.append(Idea(taglio: .ambientato, altezza: v.height / 0.10, punto: g.fuoco, x: gu > 0.25 ? [1 / 3.0] : (gu < -0.25 ? [2 / 3.0] : terzi), y: [0.36, 0.42]))
+            }
+        case .gruppo:
+            out.append(Idea(taglio: .insieme, altezza: conTiene(r, 0.88, 0.86), punto: c, x: [0.5], y: [0.5, 0.52]))
+            if let v = g.volto {
+                // Solo i visi, vicini: di solito è la foto di gruppo più bella.
+                let q = v.insetBy(dx: -v.width * 0.16, dy: -v.height * 0.5)
+                out.append(Idea(taglio: .primoPiano, altezza: conTiene(q, 0.86, 0.90), punto: CGPoint(x: v.midX, y: v.midY), x: [0.5], y: [0.40, 0.46]))
+            }
+            out.append(Idea(taglio: .ambientato, altezza: r.height / 0.45, punto: CGPoint(x: r.midX, y: r.maxY), x: terzi + [0.5], y: [0.82, 0.88]))
+        case .animale:
+            if let v = g.volto {
+                out.append(Idea(taglio: .muso, altezza: conTiene(v, 0.66), punto: g.fuoco, x: [0.5], y: [0.42]))
+                out.append(Idea(taglio: .ritratto, altezza: conTiene(v, 0.38), punto: g.fuoco, x: [1 / 3.0, 0.5, 2 / 3.0], y: [0.36, 0.42]))
+            }
+            out.append(Idea(taglio: .animaleIntero, altezza: conTiene(r, 0.80, 0.82), punto: c, x: [0.5, 0.45, 0.55], y: [0.5, 0.54]))
+            out.append(Idea(taglio: .ambientato, altezza: max(r.height / 0.36, r.width / 0.42 / kx), punto: c, x: terzi, y: [0.60, 0.66]))
+        case .oggetto, .scena:
+            out.append(Idea(taglio: .riempi, altezza: conTiene(r, 0.80, 0.80), punto: c, x: [0.5], y: [0.5]))
+            out.append(Idea(taglio: .diLato, altezza: max(r.height / 0.56, r.width / 0.48 / kx), punto: c, x: terzi + [0.38, 0.62], y: [0.5, 0.58, 0.42]))
+            out.append(Idea(taglio: .minimale, altezza: max(r.height / 0.24, r.width / 0.26 / kx), punto: c, x: terzi, y: terzi))
+        }
+        return out
+    }
+
+    /// Finestre strette dentro la scena: particolari del soggetto o pezzi di panorama che stanno in piedi da soli.
+    private static func finestre(_ s: Scena, _ g: [Interesse], kx: CGFloat, massima: CGFloat) -> [(CGRect, Taglio, Int)] {
+        guard let m = s.mappa else { return [] }
+        var out: [(CGRect, Taglio, Int, Double)] = []
+        for k in [0.24, 0.32, 0.42, 0.54] as [CGFloat] {
+            let h = massima * k, w = h * kx
+            guard w < 0.98, h < 0.98 else { continue }
+            var y: CGFloat = 0
+            while y <= 1 - h + 1e-6 {
+                var x: CGFloat = 0
+                while x <= 1 - w + 1e-6 {
+                    let r = CGRect(x: x, y: y, width: w, height: h)
+                    // Dentro un oggetto grande è un dettaglio, altrimenti è un taglio stretto della scena.
+                    let i = g.firstIndex { ($0.tipo == .oggetto || $0.tipo == .scena) && area($0.rect) > area(r) * 1.6 && coperto(r, da: $0.rect) > 0.55 }
+                    let persona = g.contains { $0.tipo != .oggetto && $0.tipo != .scena && area($0.rect.intersection(r)) > area(r) * 0.12 }
+                    if !persona {
+                        let d = 0.55 * log2(max(0.2, m.densita(r))) + 0.35 * log2(max(0.2, s.trama?.densita(r) ?? 1))
+                        out.append((r, i == nil ? .stretto : .dettaglio, i ?? -1, d))
+                    }
+                    x += w * 0.22
+                }
+                y += h * 0.22
+            }
+        }
+        // Le più ricche, distanti tra loro.
+        var scelte: [(CGRect, Taglio, Int)] = []
+        for o in out.sorted(by: { $0.3 > $1.3 }) {
+            if scelte.contains(where: { iou($0.0, o.0) > 0.38 }) { continue }
+            scelte.append((o.0, o.1, o.2))
+            if scelte.count == 10 { break }
         }
         return scelte
     }
 
-    static func iou(_ a: CGRect, _ b: CGRect) -> CGFloat {
-        let i = a.intersection(b)
-        guard !i.isNull else { return 0 }
-        let ai = i.width * i.height
-        return ai / (a.width * a.height + b.width * b.height - ai)
-    }
+    static func candidati(_ s: Scena, _ p: Ripresa) -> [Inquadratura] {
+        let kx = p.rapporto / s.rapporto                    // larghezza = altezza * kx, in coordinate normalizzate
+        let massima = min(1, 1 / kx)
+        // Oltre un certo punto lo zoom digitale rovina la foto.
+        let stop = max(p.zoomMax, 1) / max(0.1, p.zoom)
+        let minima = massima / min(stop, max(6, 3.0 * (p.lenti.max() ?? 1) / p.zoom))
+        let g = interessi(s, vista: p.vista)
+        var out: [Inquadratura] = []
 
-    private static func campana(_ x: Double, _ centro: Double, _ larghezza: Double) -> Double {
-        exp(-pow((x - centro) / larghezza, 2))
-    }
-
-    static func valuta(_ r: CGRect, scala: CGFloat, scena s: Scena, soggetto: Soggetto?) -> (Double, Schema) {
-        var p = 0.0
-        var schema: Schema = .tutto
-        func dentro(_ q: CGPoint) -> CGPoint { CGPoint(x: (q.x - r.minX) / r.width, y: (q.y - r.minY) / r.height) }
-
-        if let g = soggetto {
-            let f = dentro(g.fuoco)
-            let i = g.rect.intersection(r)
-            let tenuto = i.isNull ? 0 : Double(i.width * i.height / max(1e-6, g.rect.width * g.rect.height))
-            let quota = Double((g.rect.width * g.rect.height) / (r.width * r.height))
-            let persona = g.tipo == .persona || g.tipo == .gruppo
-
-            // Il volto non si taglia mai; il corpo si può tagliare, ma non alle giunture.
-            if let v = g.volto {
-                let m = v.insetBy(dx: -v.width * 0.18, dy: -v.height * 0.30)
-                if !r.contains(m.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))) { p -= 3 }
-                let altezzaVolto = Double(v.height / r.height)
-                let ideale = g.tipo == .gruppo ? 0.16 : (g.tipo == .animale ? 0.42 : 0.24)
-                let ritratto = campana(altezzaVolto, ideale, 0.15)
-                // Se la persona si vede tutta, la figura intera è un'alternativa forte al ritratto stretto.
-                let alta = Double(g.rect.height / r.height)
-                let intera = tenuto > 0.985 && persona && g.rect.maxY < 0.975 && altezzaVolto < 0.16 ? 1.45 * campana(alta, 0.80, 0.16) : 0
-                p += max(ritratto, intera)
-                if altezzaVolto > (g.tipo == .animale ? 0.7 : 0.45) { p -= 1.2 }
-                let aria = Double((v.minY - r.minY) / r.height)
-                p += 0.5 * campana(aria, 0.13, 0.08)
-                if g.tipo == .animale { p -= (1 - tenuto) * 0.4 }
-                if aria < 0.03 { p -= 0.8 }
-            } else {
-                p -= (1 - tenuto) * (persona ? 1.2 : 2.6)
-                p += 1.1 * campana(quota, persona ? 0.36 : 0.32, 0.22)
-                // Margine attorno al soggetto
-                let margini = [g.rect.minX - r.minX, r.maxX - g.rect.maxX].map { Double($0 / r.width) } + [g.rect.minY - r.minY, r.maxY - g.rect.maxY].map { Double($0 / r.height) }
-                if let m = margini.min(), m < 0.03 { p -= 0.5 }
+        for (i, sog) in g.enumerated() {
+            for idea in idee(sog, s, kx: kx) {
+                var migliore: Inquadratura?
+                for f in [1, 0.92, 1.10] as [CGFloat] {
+                    let voluta = idea.altezza * f
+                    // Un taglio che non ci sta diventa un altro taglio: lo proporrà qualcun altro.
+                    guard voluta < massima * 1.10, voluta > minima * 0.9 else { continue }
+                    let h = min(massima, max(minima, voluta)), w = h * kx
+                    for ax in idea.x {
+                        for ay in idea.y {
+                            let o = CGPoint(x: idea.punto.x - w * ax, y: idea.punto.y - h * ay)
+                            let r = CGRect(x: min(1 - w, max(0, o.x)), y: min(1 - h, max(0, o.y)), width: w, height: h)
+                            let errore = Double(hypot((r.minX - o.x) / w, (r.minY - o.y) / h))
+                            let v = giudica(r, idea.taglio, sog, s, g, p, errore: errore) - (f == 1 ? 0 : 0.02)
+                            if v > (migliore?.punti ?? -.infinity) { migliore = Inquadratura(riquadro: r, taglio: idea.taglio, punti: v, soggetto: i) }
+                        }
+                    }
+                }
+                if let migliore { out.append(migliore) }
             }
-            if persona && tenuto < 0.97 {
-                // Quanto corpo si vede: tagliare a metà coscia o alla vita va bene, a ginocchia e caviglie no.
-                let visto = Double((min(r.maxY, g.rect.maxY) - g.rect.minY) / max(1e-6, g.rect.height))
-                if g.rect.height > g.rect.width * 1.6 * s.rapporto || g.rect.height > 0.55 {
-                    if (0.68...0.76).contains(visto) || (0.88...0.985).contains(visto) { p -= 0.55 }
-                    if (0.52...0.64).contains(visto) || (0.36...0.47).contains(visto) { p += 0.18 }
+        }
+
+        // La scena intera: orizzonte su un terzo, oppure tutto in equilibrio.
+        for k in [1, 0.86] as [CGFloat] {
+            let h = massima * k, w = h * kx
+            var posti: [(CGPoint, Taglio)] = []
+            let b = g.first?.fuoco ?? s.mappa?.baricentro ?? CGPoint(x: 0.5, y: 0.5)
+            for ax in [1 / 3.0, 0.5, 2 / 3.0] as [CGFloat] {
+                if let o = s.orizzonte {
+                    posti.append((CGPoint(x: b.x - w * ax, y: o - h * 0.68), .cieloAmpio))
+                    posti.append((CGPoint(x: b.x - w * ax, y: o - h * 0.32), .primoTerreno))
+                }
+                posti.append((CGPoint(x: b.x - w * ax, y: b.y - h * 0.5), .panorama))
+            }
+            for (o, t) in posti {
+                let r = CGRect(x: min(1 - w, max(0, o.x)), y: min(1 - h, max(0, o.y)), width: w, height: h)
+                out.append(Inquadratura(riquadro: r, taglio: t, punti: giudica(r, t, nil, s, g, p, errore: Double(abs(r.minY - o.y) / h) * (t == .panorama ? 0.2 : 1))))
+            }
+        }
+
+        if let sim = s.simmetria, sim.forza > 0.50 {
+            for k in [1, 0.8, 0.62, 0.46] as [CGFloat] {
+                let h = massima * k, w = h * kx, x = sim.x - w / 2
+                guard x > -0.01, x + w < 1.01 else { continue }
+                for ay in [0.42, 0.5, 0.58] as [CGFloat] {
+                    let r = CGRect(x: min(1 - w, max(0, x)), y: min(1 - h, max(0, (g.first?.rect.midY ?? 0.5) - h * ay)), width: w, height: h)
+                    out.append(Inquadratura(riquadro: r, taglio: .simmetrico, punti: giudica(r, .simmetrico, nil, s, g, p, errore: 0) + 0.3 * (sim.forza - 0.5), soggetto: g.isEmpty ? -1 : 0))
                 }
             }
-            // Posizione
-            let terzi = [1 / 3.0, 2 / 3.0]
-            let dx = terzi.map { abs(Double(f.x) - $0) }.min()!
-            let dy = terzi.map { abs(Double(f.y) - $0) }.min()!
-            let suTerzi = 0.75 * campana(dx, 0, 0.055) + 0.45 * campana(dy, 0, 0.07)
-            let cx = Double((g.rect.midX - r.minX) / r.width)
-            let simmetrico = campana(cx, 0.5, 0.04)
-            let centrale = simmetrico * (quota > 0.30 ? 0.95 : 0.60) + 0.25 * campana(Double(f.y), persona ? 0.33 : 0.5, 0.08)
-            p += max(suTerzi, centrale)
-            // Spazio davanti allo sguardo
-            if abs(s.sguardo) > 0.25 {
-                p += Double(s.sguardo) * (0.5 - Double(f.x)) * 1.6
+        }
+
+        for (r, t, i) in finestre(s, g, kx: kx, massima: massima) where r.height >= minima {
+            out.append(Inquadratura(riquadro: r, taglio: t, punti: giudica(r, t, i < 0 ? nil : g[i], s, g, p, errore: 0), soggetto: i))
+        }
+
+        return out.map { alleLenti($0, s, p) }.sorted { $0.punti > $1.punti }
+    }
+
+    /// Se lo zoom è quasi quello di un obiettivo si usa proprio quello: la foto è più nitida.
+    private static func alleLenti(_ i: Inquadratura, _ s: Scena, _ p: Ripresa) -> Inquadratura {
+        let z = zoom(i.riquadro, p, immagine: s.rapporto)
+        guard let l = p.lenti.min(by: { abs(log2($0 / z)) < abs(log2($1 / z)) }), abs(log2(l / z)) < 0.14, l >= p.zoom * 0.999 else { return i }
+        let k = z / l, r = i.riquadro, w = r.width * k, h = r.height * k
+        guard w <= 1.0001, h <= 1.0001 else { return i }
+        var n = i
+        n.riquadro = CGRect(x: min(1 - w, max(0, r.midX - w / 2)), y: min(1 - h, max(0, r.midY - h / 2)), width: w, height: h)
+        // I tagli del corpo sono ancorati in basso: ingrandendo non devono scendere fino alle giunture.
+        if [.mezzoBusto, .pianoAmericano].contains(i.taglio) { n.riquadro.origin.y = min(1 - h, max(0, r.maxY - h)) }
+        return n
+    }
+
+    // MARK: Il giudizio
+
+    private static func giudica(_ r: CGRect, _ t: Taglio, _ g: Interesse?, _ s: Scena, _ tutti: [Interesse], _ p: Ripresa, errore: Double) -> Double {
+        var v = t.forza
+        // Più la foto è lontana da come la si voleva, peggio è.
+        v -= min(1.5, errore * 1.6)
+        if let g { v += 0.45 * (g.peso - 0.9) }
+
+        // Persone, animali e oggetti tagliati a metà dal bordo.
+        for (i, a) in tutti.enumerated() {
+            let dentro = coperto(a.rect, da: r)
+            guard dentro > 0.04, dentro < 0.96 else { continue }
+            let suo = g.map { iou($0.rect, a.rect) > 0.9 } ?? false
+            let parte = g.map { area(a.rect.intersection($0.rect)) > area(a.rect) * 0.6 } ?? false
+            if suo || (parte && t.diPersona) { continue }           // il taglio del proprio soggetto è voluto
+            if t == .dettaglio || (t == .stretto && a.tipo == .oggetto) { continue }
+            let grave = a.tipo == .oggetto ? 0.30 : 0.70
+            v -= grave * min(dentro, 1 - dentro) * 2 * min(1, 1.6 - Double(i) * 0.2)
+        }
+        // Un viso non si taglia mai, tranne che nel primissimo piano.
+        for q in s.persone.compactMap(\.volto) + s.musi {
+            let d = coperto(q, da: r)
+            if d > 0.05 && d < 0.985 { v -= t == .primissimoPiano ? 0.5 : 1.0 }
+        }
+        // Un ginocchio, una caviglia o un polso sul bordo stonano.
+        if let c = g?.persona, t.diPersona {
+            for y in [c.ginocchia, c.caviglie].compactMap({ $0 }) where abs((y - r.maxY) / r.height) < 0.035 { v -= 0.45 }
+            if t == .mezzoBusto || t == .primoPiano, let f = g?.volto, (f.minY - f.height * 0.30 - r.minY) / r.height < 0 { v -= 0.25 }
+        }
+
+        if let m = s.mappa {
+            let dentro = max(1e-6, m.massa(r)), interno = m.massa(r.insetBy(dx: r.width * 0.06, dy: r.height * 0.06))
+            // Quello che attira lo sguardo deve stare dentro, non appoggiato ai bordi.
+            v -= 0.55 * max(0, (dentro - interno) / dentro - 0.18)
+            if let g, t != .dettaglio {
+                // Distrazioni: roba che attira l'occhio e non è il soggetto.
+                let sua = m.massa(g.rect.intersection(r).isNull ? .zero : g.rect.intersection(r))
+                v -= (t == .ambientato || t == .minimale ? 0.18 : 0.30) * max(0, 1 - sua / dentro - 0.35)
             }
-            if centrale >= suTerzi { schema = .centro } else { schema = f.x < 0.5 ? .terziSinistra : .terziDestra }
-            if let v = g.volto, v.height / r.height > 0.27 { schema = .primoPiano }
-            else if persona, tenuto > 0.97, g.rect.height / r.height > 0.55, g.volto.map({ $0.height / r.height < 0.2 }) ?? true { schema = .figuraIntera }
-            else if quota < 0.12 { schema = .respiro }
-        } else {
-            // Paesaggio o scena senza soggetto: meglio tenere quasi tutto.
-            p += 0.7 * Double(scala)
-            if let m = s.mappa {
-                let b = dentro(m.baricentro)
-                p += 0.35 * max(campana(Double(b.x), 0.5, 0.08), max(campana(Double(b.x), 1 / 3.0, 0.07), campana(Double(b.x), 2 / 3.0, 0.07)))
+            if g == nil || t == .dettaglio {
+                // Una finestra senza niente di forte dentro non è una foto.
+                v += 0.16 * max(-1.5, min(1.5, log2(max(0.1, m.densita(r)))))
+                let b = (x: Double((m.baricentro.x - r.minX) / r.width), y: 0.0)
+                if t == .panorama { v += 0.12 * [0.5, 1 / 3.0, 2 / 3.0].map { campana(b.x, $0, 0.07) }.max()! }
             }
-            schema = scala > 0.93 ? .tutto : .respiro
+            let mezza = m.massa(CGRect(x: r.minX, y: r.minY, width: r.width / 2, height: r.height)) / dentro
+            if t == .panorama || t == .simmetrico || t == .insieme { v -= 0.22 * abs(2 * mezza - 1) }
+        }
+        if let d = s.trama {
+            if t == .dettaglio || t == .stretto { v += 0.10 * max(-2, min(1.5, log2(max(0.1, d.densita(r))))) }
+            if t == .minimale, let g {
+                // Il vuoto dev'essere davvero vuoto.
+                let fuori = max(0, d.massa(r) - d.massa(g.rect.intersection(r).isNull ? .zero : g.rect.intersection(r))) / max(1e-6, Double(area(r) - area(g.rect.intersection(r))))
+                v += 0.35 * max(-1, min(1, 0.75 - fuori))
+            }
         }
 
         if let o = s.orizzonte {
             let y = Double((o - r.minY) / r.height)
-            if (0.08...0.92).contains(y) {
-                let basso = campana(y, 2 / 3.0, 0.06), alto = campana(y, 1 / 3.0, 0.06)
-                p += (soggetto == nil ? 0.8 : 0.25) * max(basso, alto)
-                if soggetto == nil {
-                    p -= 0.35 * campana(y, 0.5, 0.05)
-                    if basso > 0.5 { schema = .cieloAmpio } else if alto > 0.5 { schema = .primoTerreno }
+            if y > 0 && y < 1 {
+                if y < 0.07 || y > 0.93 { v -= 0.25 }
+                if g == nil || t == .ambientato || t == .minimale {
+                    v += 0.14 * max(campana(y, 2 / 3.0, 0.07), campana(y, 1 / 3.0, 0.07)) - 0.10 * campana(y, 0.5, 0.05)
                 }
-            } else if (0.0...1.0).contains(y) {
-                p -= 0.3     // orizzonte schiacciato sul bordo
+                // L'orizzonte non deve tagliare la testa.
+                if let f = g?.volto, t.diPersona, o > f.minY, o < f.maxY { v -= 0.12 }
             }
         }
 
-        if let m = s.mappa {
-            let dentroMassa = m.massa(r)
-            p += 0.9 * dentroMassa
-            // Cose interessanti tagliate dal bordo distraggono.
-            let b: CGFloat = 0.045
-            let interno = r.insetBy(dx: r.width * b, dy: r.height * b)
-            let bordo = (dentroMassa - m.massa(interno))
-            p -= 1.1 * bordo
-            // Equilibrio tra metà sinistra e destra
-            let sinistra = m.massa(CGRect(x: r.minX, y: r.minY, width: r.width / 2, height: r.height))
-            if dentroMassa > 1e-6 { p -= 0.12 * abs(2 * sinistra / dentroMassa - 1) }
-        }
-        // Ritagliare molto costa qualità.
-        p -= 1.35 * pow(Double(1 - scala), 2)
-        return (p, schema)
+        // Qualità: oltre l'obiettivo più vicino si ingrandiscono i pixel.
+        let z = zoom(r, p, immagine: s.rapporto), lente = p.lenti.filter { $0 <= z * 1.05 }.max() ?? p.lenti.min() ?? 1
+        v -= 0.16 * max(0, log2(Double(z / lente)) - 0.55)
+
+        // Proporre quello che stavi già inquadrando non serve a niente.
+        v -= 0.75 * max(0, Double(iou(r, attuale(p, immagine: s.rapporto))) - 0.55) / 0.45
+        return v
     }
 
-    /// Consigli a parole che accompagnano l'inquadratura.
-    static func consigli(_ s: Scena, scelta: Inquadratura, beccheggio: Double?) -> [String] {
+    /// La foto che verrebbe scattando subito.
+    static func attuale(_ p: Ripresa, immagine: CGFloat) -> CGRect {
+        let b = pieno(rapporto: p.rapporto, immagine: immagine)
+        return CGRect(x: p.vista.minX + b.minX * p.vista.width, y: p.vista.minY + b.minY * p.vista.height, width: b.width * p.vista.width, height: b.height * p.vista.height)
+    }
+
+    // MARK: La scelta
+
+    /// Poche idee, buone e davvero diverse: per soggetto, per tipo di taglio e per zoom.
+    static func migliori(_ c: [Inquadratura], quante: Int, _ p: Ripresa = Ripresa(), minimo: Double = 0.75) -> [Inquadratura] {
+        guard let prima = c.max(by: { $0.punti < $1.punti }) else { return [] }
+        var scelte = [prima], resto = c.filter { $0.id != prima.id && $0.punti > prima.punti - minimo }
+        func somiglia(_ a: Inquadratura, _ b: Inquadratura) -> Double {
+            let i = Double(iou(a.riquadro, b.riquadro))
+            var v = i > 0.55 ? 2 : i * 0.9
+            if a.taglio == b.taglio { v += a.soggetto == b.soggetto ? 0.55 : 0.18 }
+            if abs(log2(Double(a.riquadro.width / b.riquadro.width))) < 0.35 { v += 0.12 }
+            return v
+        }
+        while scelte.count < quante, !resto.isEmpty {
+            let v = resto.map { q in q.punti - 0.75 * scelte.map { somiglia(q, $0) }.max()! }
+            guard let i = v.indices.max(by: { v[$0] < v[$1] }), v[i] > prima.punti - minimo - 0.35, v[i] > -0.6 else { break }
+            scelte.append(resto.remove(at: i))
+            resto.removeAll { q in scelte.contains { iou($0.riquadro, q.riquadro) > 0.55 } }
+        }
+        return scelte
+    }
+
+    // MARK: Consigli a parole
+
+    /// Quello che uno zoom non può fare: spostarsi, abbassarsi, girarsi.
+    static func consigli(_ s: Scena, _ p: Ripresa, beccheggio: Double?) -> [String] {
         var c: [String] = []
-        let sog = soggetto(s)
-        if let ev = esposizione(s) {
-            c.append(ev < 0 ? "Scurisci di \(numero(-ev)) EV" : "Schiarisci di \(numero(ev)) EV")
+        let g = soggetto(s)
+        let persona = g?.tipo == .persona || g?.tipo == .gruppo
+        let controluce = persona && (s.lumaSoggetto ?? 1) < 0.30 && s.lumaMedia > 0.42
+        if let ev = esposizione(s) { c.append(ev < 0 ? "Scurisci di \(numero(-ev)) EV" : "Schiarisci di \(numero(ev)) EV") }
+        if controluce { c.append("Sei in controluce: gira attorno finché la luce gli arriva sul viso") }
+        // Da vicino (meno di 80 cm circa) col grandangolo il viso si deforma.
+        if let v = g?.volto, g?.tipo == .persona, p.zoom / max(0.02, v.height) < 7, p.zoom <= 1.05 { c.append("Fai due passi indietro e usa lo zoom: il viso viene più naturale") }
+        if let b = beccheggio, let g {
+            if persona, b < -16, g.rect.height > 0.30 { c.append("Abbassa il telefono all'altezza del petto") }
+            if g.tipo == .animale, b < -18 { c.append("Scendi all'altezza dei suoi occhi") }
+            if g.tipo == .oggetto, cibo(s), b > -65, b < -20 { c.append("Prova anche dall'alto, col telefono piatto") }
         }
         if abs(s.inclinazione) > 2 && abs(s.inclinazione) < 20 { c.append("Raddrizza l'orizzonte") }
-        if let g = sog {
-            let persona = g.tipo == .persona || g.tipo == .gruppo
-            if persona, g.rect.maxY > 0.985, g.rect.height > 0.86, (g.volto?.height ?? 0) < 0.2 {
-                c.append("Fai un passo indietro: i piedi sono al limite")
-            } else if persona, let b = beccheggio, b < -14, g.rect.height > 0.45 {
-                c.append("Abbassa il telefono all'altezza del petto")
-            } else if g.tipo == .animale, let b = beccheggio, b < -20 {
-                c.append("Scendi all'altezza dei suoi occhi")
-            } else if g.tipo == .oggetto, g.rect.width * g.rect.height < 0.03 {
-                c.append("Avvicinati: il soggetto è piccolo")
-            }
+        // Una scena larga in verticale perde i lati, e viceversa.
+        if let g, g.tipo != .persona {
+            let lungo = Double(g.rect.width * s.rapporto / g.rect.height)
+            if p.rapporto < 1 && lungo > 1.9 && g.rect.width > 0.7 { c.append("Prova in orizzontale: il soggetto è largo") }
+            if p.rapporto > 1 && lungo < 0.45 && g.rect.height > 0.7 { c.append("Prova in verticale: il soggetto è alto") }
         }
-        return Array(c.prefix(2))
+        return Array(c.prefix(3))
+    }
+
+    private static func cibo(_ s: Scena) -> Bool {
+        s.parole.contains { ["food", "coffee", "drink", "dessert", "fruit", "vegetable", "bread", "meat", "pizza", "salad", "plate", "bowl", "cup", "tableware"].contains($0) }
     }
 
     /// Correzione consigliata in EV, arrotondata a un terzo; nil se va già bene.
@@ -359,4 +598,11 @@ enum Compositore {
     }
 
     static func numero(_ v: Double) -> String { String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",") }
+
+    /// "2×", "2,4×", ",5×": come nell'app Fotocamera.
+    static func testoZoom(_ z: CGFloat) -> String {
+        let v = (Double(z) * 10).rounded() / 10
+        let t = v == v.rounded() ? "\(Int(v))" : numero(v)
+        return (t.hasPrefix("0,") ? String(t.dropFirst()) : t) + "×"
+    }
 }
