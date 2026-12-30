@@ -329,6 +329,8 @@ enum Compositore {
                 if p?.volto != nil {
                     out.append(Idea(taglio: .primissimoPiano, altezza: v.height / 0.50, punto: g.fuoco, x: stretto, y: [0.40, 0.44]))
                     if v.height > 0.22 { out.append(Idea(taglio: .occhi, altezza: v.height * 0.92, punto: g.fuoco, x: stretto, y: [0.36, 0.42])) }
+                } else {
+                    out.append(Idea(taglio: .primissimoPiano, altezza: v.height / 0.42, punto: g.fuoco, x: [0.5], y: [0.40, 0.44]))
                 }
                 out.append(Idea(taglio: .primoPiano, altezza: v.height / 0.29, punto: g.fuoco, x: stretto, y: [0.36, 0.40]))
                 // Vita e metà coscia dallo scheletro; se non c'è si stimano dal viso.
@@ -383,7 +385,7 @@ enum Compositore {
     /// Finestre strette dentro la scena: particolari del soggetto o pezzi di panorama che stanno in piedi da soli.
     private static func finestre(_ s: Scena, _ g: [Interesse], kx: CGFloat, massima: CGFloat) -> [(CGRect, Taglio, Int)] {
         // Con una persona nella foto un pezzo di sfondo non interessa a nessuno.
-        guard let m = s.mappa, ![.persona, .gruppo].contains(g.first?.tipo ?? .scena) else { return [] }
+        guard let m = s.mappa, !g.contains(where: { [.persona, .gruppo].contains($0.tipo) && $0.rect.height > 0.18 }) else { return [] }
         var out: [(CGRect, Taglio, Int, Double)] = []
         for k in [0.24, 0.32, 0.42, 0.54] as [CGFloat] {
             let h = massima * k, w = h * kx
@@ -520,9 +522,11 @@ enum Compositore {
             v -= grave * min(dentro, 1 - dentro) * 2 * min(1, 1.6 - Double(i) * 0.2)
         }
         // Un viso non si taglia mai, tranne che nel primissimo piano.
-        for q in s.persone.compactMap(\.viso) + (t == .dettaglio ? [] : s.musi) where t != .occhi {
+        var visi: [(CGRect, Double)] = s.persone.compactMap { p in p.volto.map { ($0, 1.0) } ?? p.nuca.map { ($0, 0.45) } }
+        if t != .dettaglio { visi += s.musi.map { ($0, 1.0) } }
+        for (q, quanto) in visi where t != .occhi {
             let d = coperto(q, da: r)
-            if d > 0.05 && d < 0.985 { v -= t == .primissimoPiano ? 0.5 : 1.0 }
+            if d > 0.05 && d < 0.985 { v -= t == .primissimoPiano ? 0.5 * quanto : quanto }
         }
         // Un ginocchio, una caviglia o un polso sul bordo stonano.
         if let c = g?.persona, t.diPersona {
@@ -575,7 +579,9 @@ enum Compositore {
 
         // Qualità: oltre l'obiettivo più vicino si ingrandiscono i pixel.
         let z = zoom(r, p, immagine: s.rapporto), lente = p.lenti.filter { $0 <= z * 1.05 }.max() ?? p.lenti.min() ?? 1
-        v -= 0.16 * max(0, log2(Double(z / lente)) - 0.55)
+        v -= 0.24 * max(0, log2(Double(z / lente)) - 0.45)
+        // L'ultragrandangolo deforma ed è meno nitido: si usa se serve davvero.
+        if z < 0.9, p.zoom / p.vista.width > 0.9 { v -= 0.14 }
 
         // Proporre quello che stavi già inquadrando non serve a niente.
         v -= 0.75 * max(0, Double(iou(r, attuale(p, immagine: s.rapporto))) - 0.55) / 0.45
@@ -596,7 +602,7 @@ enum Compositore {
         var scelte = [prima], resto = c.filter { $0.id != prima.id && $0.punti > prima.punti - minimo }
         func somiglia(_ a: Inquadratura, _ b: Inquadratura) -> Double {
             let i = Double(iou(a.riquadro, b.riquadro))
-            var v = i > 0.55 ? 2 : i * 0.9
+            var v = i > 0.60 ? 2 : i * 0.9
             if a.taglio == b.taglio { v += a.soggetto == b.soggetto ? 0.55 : 0.18 }
             if abs(log2(Double(a.riquadro.width / b.riquadro.width))) < 0.35 { v += 0.12 }
             return v
@@ -608,7 +614,8 @@ enum Compositore {
             let strette = scelte.filter { $0.taglio.finestra }.count, larghe = scelte.filter { [.panorama, .cieloAmpio, .primoTerreno].contains($0.taglio) }.count
             resto.removeAll { q in
                 (q.taglio.finestra && strette >= finestre) || (larghe >= 2 && [.panorama, .cieloAmpio, .primoTerreno].contains(q.taglio))
-                    || scelte.contains { iou($0.riquadro, q.riquadro) > ($0.taglio.finestra && q.taglio.finestra ? 0.25 : 0.55) }
+                    || scelte.contains { iou($0.riquadro, q.riquadro) > ($0.taglio.finestra && q.taglio.finestra ? 0.20 : 0.60) }
+                    || (finestre < 4 && q.taglio == .dettaglio && scelte.contains { $0.taglio == .dettaglio && $0.soggetto == q.soggetto && abs(log2(Double($0.riquadro.width / q.riquadro.width))) < 0.3 })
             }
         }
         return scelte

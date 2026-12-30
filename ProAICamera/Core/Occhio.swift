@@ -37,7 +37,7 @@ enum Occhio {
                 return n
             }
         } else { c = provini }
-        let soggetti = c.contains { !$0.taglio.finestra && $0.soggetto >= 0 }
+        let soggetti = !Compositore.interessi(scena, vista: p.vista).isEmpty
         let scelte = Compositore.migliori(c, quante: quante, p, finestre: soggetti ? 2 : 3).map { i in
             var n = i
             n.motivo = i.taglio.motivo
@@ -132,6 +132,10 @@ enum Occhio {
                 // In piedi: la testa è circa un settimo e mezzo dell'altezza.
                 let h = c.height / 7.5, w = h * 0.78 / s.rapporto
                 s.persone[i].nuca = nuca(CGRect(x: c.midX - w / 2, y: c.minY, width: w, height: h))
+            } else {
+                // Si vede solo il busto: la testa è alta circa metà delle spalle.
+                let h = c.width * s.rapporto * 0.50, w = h * 0.80 / s.rapporto
+                if h < c.height * 0.55 { s.persone[i].nuca = nuca(CGRect(x: c.midX - w / 2, y: c.minY, width: w, height: h)) }
             }
         }
         let umane: Set<String> = ["people", "adult", "child", "baby", "teen", "crowd", "clothing", "hat", "headgear", "jacket", "lifejacket"]
